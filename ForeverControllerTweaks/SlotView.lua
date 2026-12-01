@@ -12,11 +12,18 @@
 --   view:SetShape("circle" | "square")     -- native slot art and mask for that shape
 --   view:SetSlot(slot | nil, fallbackIcon) -- draws every state of that action slot; nil or empty: the fallback icon
 --   view:SetPressed(pressed, byMouse)      -- the native press look; returns the body's y offset and size step
+--   view:SetHovered(hovered)               -- the native mouse-over frame (the view has no mouse of its own)
+--   view:SetReserved(reserved)             -- the reserved face slots' black disc under the icon (off by default)
+--   view:Relevel()                         -- re-stacks the view's frames after its frame level changed
 --
--- Everything is drawn on view.body, which the press moves inside the view. The regions are public (view.icon, flash,
--- border, checked, shadow, mask, backdrop, equipped, cooldown, loc, charge, text, count, range, alert) for a caller
--- that draws a non-slot action (Glyphs' face-action mirrors). view.rangeState is "normal" / "disabled" / nil (no range
--- event yet) for a prompt drawn over the view, as RefreshRange sets the native prompt.
+-- Everything is drawn on view.body, which the press moves inside the view, in the native slot's order
+-- (design/native-slot.md 2): body (shadow, backdrop, icon, flash; the cooldowns at its level), the cast fill one
+-- level up, view.art (frame, equipped, spell highlight, checked, hover) over that, the proc alert, then view.text
+-- (count, range, and the caller's badges) on top as the native TextOverlayContainer. The regions are public
+-- (view.icon, flash, border, checked, shadow, mask, backdrop, equipped, highlight, spellHighlight, cooldown, loc,
+-- charge, text, count, range, alert) for a caller that draws a non-slot action (Glyphs' face-action mirrors).
+-- view.rangeState is "normal" / "disabled" / nil (no range event yet) for a prompt drawn over the view, as RefreshRange
+-- sets the native prompt.
 
 local _, ns = ...
 local SlotView = {}
@@ -81,15 +88,20 @@ end
 -- first expand and never reset, so every bar that has been focused shows it).
 local MASK_INSET, SHADOW_DISTANCE, CHECKED_DISTANCE = 3, 4, 4
 local FLASH_ATLAS, LOC_EDGE = "UI-HUD-ActionBar-IconFrame-Flash", "Interface\\Cooldown\\UI-HUD-ActionBar-LoC"
+local SWIPE_ALPHA = 0.64
+-- The template's SpellHighlightTexture: ADD at 0.4, pulsing 0 to 1 to 0 over 0.7 s (ActionButtonTemplate.xml:61-78).
+local SPELL_HIGHLIGHT_ALPHA, SPELL_HIGHLIGHT_HALF = 0.4, 0.35
 local SHAPES = {
 	circle = {
 		normal = "gamepad-actionbar-circleslot-border-normal", pushed = "gamepad-actionbar-circleslot-border-pressed",
+		hover = "gamepad-actionbar-circleslot-border-hover",
 		checked = "gamepad-actionbar-circleslot-border-selected", border = "gamepad-actionbar-circleslot-iconframe-border",
 		shadow = "gamepad-actionbar-circleslot-dropshadow", mask = "CircleMask", swipe = "Interface\\CharacterFrame\\TempPortraitAlphaMask",
 		collapsed = style.CIRCULAR_BUTTON_COLLAPSED_SIZE or 30,
 	},
 	square = {
 		normal = "gamepad-actionbar-squareslot-border-normal", pushed = "gamepad-actionbar-squareslot-border-pressed",
+		hover = "gamepad-actionbar-squareslot-border-hover",
 		checked = "gamepad-actionbar-squareslot-border-selected", border = "UI-HUD-ActionBar-IconFrame-Border",
 		shadow = "gamepad-actionbar-squareslot-dropshadow", mask = "SquareMask", swipe = "Interface\\Buttons\\WHITE8X8",
 		collapsed = style.SQUARE_BUTTON_COLLAPSED_SIZE or 32,
@@ -108,7 +120,7 @@ local LOOK_EVENTS = {
 	PLAYER_ENTER_COMBAT = "flash", PLAYER_LEAVE_COMBAT = "flash", START_AUTOREPEAT_SPELL = "flash", STOP_AUTOREPEAT_SPELL = "flash",
 	SPELL_ACTIVATION_OVERLAY_GLOW_SHOW = "glow", SPELL_ACTIVATION_OVERLAY_GLOW_HIDE = "glow",
 }
-local KINDS = { "cooldown", "state", "usable", "count", "flash", "glow", "range" }
+local KINDS = { "cooldown", "state", "usable", "count", "flash", "glow", "range", "mark" }
 
 -- Every view; each enabled slot's last range event.
 local views, rangeOf, rangeOn = {}, {}, {}
@@ -184,6 +196,14 @@ function LOOK.range(view, slot)
 	view.rangeState = state and (checks and state.inRange and "normal" or "disabled") or nil
 end
 
+local function spellHighlight(view, shown)
+	local texture = view.spellHighlight
+	texture:SetShown(shown)
+	if shown and not texture.pulse:IsPlaying() then texture.pulse:Play() elseif not shown then texture.pulse:Stop() end
+end
+-- UpdateSpellHighlightMark: the spellbook or talents point at this slot (GetOnBarHighlightMark, a secure read).
+function LOOK.mark(view, slot) spellHighlight(view, not not (GetOnBarHighlightMark and GetOnBarHighlightMark(slot))) end
+
 -- No action: the fallback icon, no states.
 local function clear(view)
 	view.looked, view.flashing, view.rangeState = nil, nil, nil
@@ -197,10 +217,12 @@ local function clear(view)
 	view.equipped:Hide()
 	view.checked:Hide()
 	view.flash:Hide()
+	spellHighlight(view, false)
 	if view.alert:IsShown() then
 		view.alert:Hide()
 		view.alert.ProcStartAnim:Stop()
 	end
+	view.castFill:Refresh()
 end
 
 -- Range checks run only while a view shows a filled slot (native: RegisterFrame on show, UnregisterFrame on hide).
@@ -237,6 +259,7 @@ local function draw(view)
 	view.cooldown:SetHideCountdownNumbers(not (C_CVar and C_CVar.GetCVarBool or GetCVarBool)("countdownForCooldowns"))
 	view.equipped:SetShown(C_ActionBar.IsEquippedAction(slot))
 	for _, kind in ipairs(KINDS) do LOOK[kind](view, slot) end
+	view.castFill:Refresh()
 	syncRange(view)
 end
 
@@ -267,8 +290,346 @@ local function restyle(view)
 	view.equipped:SetAtlas(shape.border)
 	inset(view.equipped, body, 0)
 	view.equipped:SetVertexColor(0, 1, 0, 0.5)
+	-- NormalTexture / PushedTexture, HighlightTexture and SpellHighlightTexture: all points (UpdateButtonArtAnchoring).
 	view.border.psAtlas = nil
+	inset(view.border, body, 0)
+	view.highlight:SetAtlas(shape.hover)
+	inset(view.highlight, body, 0)
+	view.spellHighlight:SetAtlas(shape.hover)
+	inset(view.spellHighlight, body, 0)
 	view.cooldown:SetSwipeTexture(shape.swipe)
+	view.castFill.shape, view.castFill.collapsedAt = view.shape, shape.collapsed
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Cast fill: the native slot's cast animation (ActionButtonComponentTemplate.xml ActionButtonCastingAnimFrameTemplate
+-- and ActionButtonInterruptTemplate) at the gamepad slot's size and shape (ActionBarButton.lua castingAnimData,
+-- Set<Shape>CastingTextures, UpdateCastingAnimSizeAndPositioning, ApplyGamepadInterruptAnchorPoints), on any of our
+-- icons: our own frames and animation groups from the same atlases, made on the first cast, one level over the parent
+-- (above its icon, as the template's frame draws over the button's art). The template isn't
+-- inherited: its mixin's OnHide writes the parent button's cooldown and calls ActionButton_UpdateCooldown on it.
+-- An icon whose action is a spell plays while the player casts, channels or empowers that spell, as the native slot
+-- matches the event's spellID (MatchesActiveButtonSpellID). The player's spellcast payloads and UnitCastingInfo /
+-- UnitChannelInfo may be secret in combat, so nothing secret is compared or added: a secret spellID falls back on
+-- C_Spell.IsCurrentSpell for a start (a secret answer counts as no), a secret stop or interrupt reaches the icons
+-- playing that kind of cast, and a secret success reaches none (the STOP after it hides the fill, without the burst).
+-- Secret times go to the animation untouched, as the duration object's own numbers, through a pcall: one it refuses
+-- leaves the icon still.
+--
+--   local fill = SlotView.CastFill(parent, anchor, spellOf, cooldown, swipeAlpha)
+--   fill.shape, fill.collapsedAt, fill.size  -- "circle" | "square"; collapsed at or under that size; a fixed size
+--   fill:Refresh(join)  -- the spell may have changed; join: the icon (re)appeared, so join a cast in progress
+
+local CAST, CHANNEL, EMPOWER = 1, 2, 3
+local CAST_ART = {
+	circle = {
+		casting = "gamepad-actionbar-circleslot-casting", channel = "gamepad-actionbar-circleslot-channel", fillMask = "CircleMask",
+		endMask = "gamepad-actionbar-circleslot-castend-mask", interrupt = "gamepad-actionbar-circleslot-interrupt",
+		interruptMask = "gamepad-actionbar-circleslot-interrupt-mask", baseIn = 3, maskOut = 3,
+	},
+	square = {
+		casting = "gamepad-actionbar-squareslot-casting", channel = "gamepad-actionbar-squareslot-channel", fillMask = "UI-HUD-ActionBar-IconFrame-Mask",
+		endMask = "gamepad-actionbar-squareslot-castend-mask", interrupt = "gamepad-actionbar-squareslot-interrupt",
+		interruptMask = "gamepad-actionbar-squareslot-interrupt_mask", baseIn = 1, maskOut = 4,
+	},
+}
+-- castingAnimData: the inner glow's, fill's, fill mask's and end mask's size offsets, collapsed (true) or expanded.
+local CAST_SIZE = { circle = { [true] = { -6, -6, -6, 2 }, [false] = { -8, -8, -6, 3 } }, square = { [true] = { -4, -4, 10, 11 }, [false] = { -6, -6, 10, 17 } } }
+local CAST_FILL = { [false] = "gamepad-hud-actionbar-cast-fill", [true] = "gamepad-hud-actionbar-channel-fill" }
+local CAST_DONE = { [false] = "gamepad-hud-actionbar-casting-complete-glow", [true] = "gamepad-hud-actionbar-channel-complete-glow" }
+-- The gamepad atlases keep the template's art sizes (useAtlasSize on these, then SetAtlas without it).
+local DONE_SIZE_OF, SWEEP, SWEEP_SIZE_OF = "UI-HUD-ActionBar-Casting-Complete-Glow", "gamepad-actionbar-interrupt-overlayglow", "UI-HUD-ActionBar-Interrupt-Highlight"
+local CAST_STARTS = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_EMPOWER_START = true }
+local CAST_ENDS = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
+
+local fills, casting, castFailed = {}, false, false
+
+local function secret(value) return issecretvalue and issecretvalue(value) or false end
+
+local function current(spell)
+	local now = C_Spell and C_Spell.IsCurrentSpell and C_Spell.IsCurrentSpell(spell)
+	return not secret(now) and now == true
+end
+
+-- Whether a cast's spellID is this spell: plain, compared; secret, the spell is current.
+local function same(id, spell)
+	if secret(id) then return current(spell) end
+	return id == spell
+end
+
+-- Which kind of the player's cast in progress is this spell's, as UpdateCastingAnimation reads it; nil for none (or an
+-- empower flag that is secret).
+local function castKind(spell)
+	local _, _, _, _, _, _, _, channelled, empowered = UnitChannelInfo("player")
+	if same(channelled, spell) then
+		if secret(empowered) then return end
+		return empowered and EMPOWER or CHANNEL
+	end
+	if same(select(9, UnitCastingInfo("player")), spell) then return CAST end
+end
+
+-- Whether the times are known, the cast's length and how far in it is: plain times as the native Setup reads them,
+-- secret ones as the duration object's own numbers.
+local function castTimes(channel)
+	local _, _, _, startMs, endMs = (channel and UnitChannelInfo or UnitCastingInfo)("player")
+	if not (secret(startMs) or secret(endMs)) then
+		if not (startMs and endMs) then return true, 0, 0 end
+		return true, (endMs - startMs) / 1000, GetTime() - startMs / 1000
+	end
+	local get = channel and UnitChannelDuration or UnitCastingDuration
+	local duration = get and get("player")
+	if not duration then return false end
+	return true, duration:GetTotalDuration(), duration:GetElapsedDuration()
+end
+
+local function atlasSize(texture, atlas)
+	local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+	if info then texture:SetSize(info.width, info.height) end
+end
+
+local function castTexture(frame, blend)
+	local texture = frame:CreateTexture(nil, "ARTWORK")
+	if blend then texture:SetBlendMode(blend) end
+	return texture
+end
+
+local function animate(group, kind, target, order, duration)
+	local anim = group:CreateAnimation(kind)
+	anim:SetTarget(target)
+	anim:SetOrder(order)
+	anim:SetDuration(duration)
+	return anim
+end
+
+local function fade(group, target, order, delay)
+	local anim = animate(group, "Alpha", target, order, 0.25)
+	anim:SetStartDelay(delay)
+	anim:SetSmoothing("OUT")
+	anim:SetFromAlpha(1)
+	anim:SetToAlpha(0)
+end
+
+local stopCast
+
+-- The template's frames: Fill (inner glow, the masked fill sliding across, CastingAnim), EndBurst (the masked glow ring
+-- scaling out, FinishCastAnim) and the InterruptDisplay (the shape's interrupt art fading after 1s, the masked sweep
+-- dropping through).
+local function buildCast(fill)
+	local parent, anchor = fill.parent, fill.anchor
+	local cast = CreateFrame("Frame", nil, parent)
+	cast:SetAllPoints(anchor)
+	cast:Hide()
+	cast.glow, cast.bar, cast.mask = castTexture(cast), castTexture(cast, "ADD"), cast:CreateMaskTexture()
+	cast.bar:AddMaskTexture(cast.mask)
+	cast.anim = cast:CreateAnimationGroup()
+	cast.slide = animate(cast.anim, "Translation", cast.bar, 0, 0)
+	cast.slide:SetEndDelay(0.5)
+	fade(cast.anim, cast.bar, 2, 0)
+	fade(cast.anim, cast.glow, 2, 0)
+	cast.ring, cast.ringMask = castTexture(cast, "ADD"), cast:CreateMaskTexture()
+	cast.ring:AddMaskTexture(cast.ringMask)
+	cast.ring:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+	atlasSize(cast.ring, DONE_SIZE_OF)
+	cast.ring:SetScale(0.25)
+	cast.ring:Hide()
+	cast.burst = cast:CreateAnimationGroup()
+	local grow = animate(cast.burst, "Scale", cast.ring, 0, 0.5)
+	grow:SetSmoothing("OUT")
+	grow:SetScaleFrom(0, 0)
+	grow:SetScaleTo(5, 5)
+	cast.anim:SetScript("OnFinished", function()
+		cast.ring:Show()
+		cast.burst:Play()
+	end)
+	cast.burst:SetScript("OnFinished", function()
+		cast:Hide()
+		stopCast(fill, false, fill.kind)
+	end)
+	cast:SetScript("OnHide", function()
+		cast.ring:Hide()
+		if fill.cooldown then fill.cooldown:SetSwipeColor(0, 0, 0, fill.swipeAlpha) end
+	end)
+
+	local irq = CreateFrame("Frame", nil, parent)
+	irq:SetAllPoints(anchor)
+	irq:Hide()
+	irq.base, irq.sweep, irq.mask = castTexture(irq), castTexture(irq, "ADD"), irq:CreateMaskTexture()
+	irq.sweep:AddMaskTexture(irq.mask)
+	irq.sweep:SetAtlas(SWEEP)
+	atlasSize(irq.sweep, SWEEP_SIZE_OF)
+	irq.anim = irq:CreateAnimationGroup()
+	fade(irq.anim, irq.base, 1, 1)
+	irq.drop = animate(irq.anim, "Translation", irq.sweep, 1, 0.5)
+	irq.anim:SetScript("OnFinished", function() irq:Hide() end)
+	irq:SetScript("OnShow", function() irq.anim:Play() end)
+	irq:SetScript("OnHide", function() irq.anim:Stop() end)
+	cast.irq = irq
+	fill.cast = cast
+	return cast
+end
+
+local function castSize(fill)
+	local size, anchor = fill.size, fill.anchor
+	if size then return size, size end
+	return anchor:GetWidth(), anchor:GetHeight()
+end
+
+-- SetupCastingAnim for this shape and kind, sized to the icon (a channel fills from the right).
+local function layoutCast(fill, cast, channel)
+	local art, anchor = CAST_ART[fill.shape] or CAST_ART.circle, fill.anchor
+	local w, h = castSize(fill)
+	local offsets = CAST_SIZE[fill.shape == "square" and "square" or "circle"][w <= (fill.collapsedAt or 0)]
+	local x = channel and w or -w
+	cast.glow:SetAtlas(channel and art.channel or art.casting, true)
+	cast.glow:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+	cast.glow:SetSize(w + offsets[1], h + offsets[1])
+	cast.bar:SetAtlas(CAST_FILL[channel])
+	cast.bar:ClearAllPoints()
+	cast.bar:SetPoint("CENTER", anchor, "CENTER", x, 0)
+	cast.bar:SetSize(w + offsets[2], h + offsets[2])
+	cast.slide:SetOffset(-x, 0)
+	cast.mask:SetAtlas(art.fillMask, false, nil, nil, CLAMP, CLAMP)
+	cast.mask:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+	cast.mask:SetSize(w + offsets[3], h + offsets[3])
+	cast.ring:SetAtlas(CAST_DONE[channel])
+	cast.ringMask:SetAtlas(art.endMask, false, nil, nil, CLAMP, CLAMP)
+	cast.ringMask:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+	cast.ringMask:SetSize(w + offsets[4], h + offsets[4])
+end
+
+local function layoutInterrupt(fill, irq)
+	local art, anchor = CAST_ART[fill.shape] or CAST_ART.circle, fill.anchor
+	local _, h = castSize(fill)
+	irq.base:SetAtlas(art.interrupt)
+	inset(irq.base, anchor, art.baseIn)
+	irq.mask:SetAtlas(art.interruptMask, false, nil, nil, CLAMP, CLAMP)
+	inset(irq.mask, anchor, -art.maskOut)
+	irq.sweep:SetPoint("CENTER", anchor, "CENTER", 0, h)
+	irq.drop:SetOffset(0, -(h * 2 + h * 0.5))
+end
+
+-- PlaySpellCastAnim / Setup: from the start, or (join) at the cast's progress now.
+local function playCast(fill, kind, join)
+	local cast = fill.cast or buildCast(fill)
+	local channel = kind == CHANNEL
+	cast.irq:Hide()
+	cast.ring:Hide()
+	cast.burst:Stop()
+	cast.anim:Stop()
+	layoutCast(fill, cast, channel)
+	local known, total, elapsed = castTimes(kind ~= CAST)
+	local ok = known and pcall(cast.slide.SetDuration, cast.slide, total)
+	if ok and join then ok = pcall(cast.anim.Play, cast.anim, false, elapsed) elseif ok then ok = pcall(cast.anim.Play, cast.anim) end
+	if not ok then
+		fill.kind = nil
+		return cast:Hide()
+	end
+	if fill.cooldown then fill.cooldown:SetSwipeColor(0, 0, 0, 0) end
+	fill.kind = kind
+	cast:Show()
+end
+
+-- StopSpellCastAnim: forced, gone at once; else the fill finishes into the end burst.
+function stopCast(fill, force, kind)
+	local cast = fill.cast
+	if not cast or fill.kind ~= kind then return end
+
+	fill.kind = nil
+	if force then return cast:Hide() end
+	if not cast.anim:IsPlaying() then return end
+	cast.anim:Stop()
+	cast.ring:Show()
+	cast.burst:Play()
+end
+
+-- PlaySpellInterruptedAnim.
+local function interrupted(fill)
+	local cast = fill.cast or buildCast(fill)
+	stopCast(fill, true, fill.kind)
+	layoutInterrupt(fill, cast.irq)
+	cast.irq:Hide()
+	cast.irq:Show()
+end
+
+-- ActionBarActionButtonMixin:OnEvent's spellcast branches.
+local CAST_EVENTS = {
+	UNIT_SPELLCAST_START = function(fill) playCast(fill, CAST) end,
+	UNIT_SPELLCAST_STOP = function(fill) stopCast(fill, true, CAST) end,
+	UNIT_SPELLCAST_SUCCEEDED = function(fill) stopCast(fill, false, CAST) end,
+	UNIT_SPELLCAST_INTERRUPTED = interrupted,
+	UNIT_SPELLCAST_CHANNEL_START = function(fill) playCast(fill, CHANNEL) end,
+	UNIT_SPELLCAST_CHANNEL_STOP = function(fill) stopCast(fill, false, CHANNEL) end,
+	UNIT_SPELLCAST_EMPOWER_START = function(fill) playCast(fill, EMPOWER) end,
+	UNIT_SPELLCAST_EMPOWER_STOP = function(fill, complete)
+		if secret(complete) then return stopCast(fill, true, EMPOWER) end
+		if complete then return stopCast(fill, false, EMPOWER) end
+		interrupted(fill)
+	end,
+}
+
+-- Whether an event about spellID is this icon's.
+local function matches(fill, spellID, event)
+	if not secret(spellID) then return fill.spell == spellID end
+	if CAST_STARTS[event] then return current(fill.spell) end
+	return event ~= "UNIT_SPELLCAST_SUCCEEDED" and fill.kind ~= nil
+end
+
+local function castEvent(event, spellID, complete)
+	if CAST_STARTS[event] then casting = true elseif CAST_ENDS[event] then casting = false end
+	for _, fill in ipairs(fills) do
+		if fill.spell and fill.parent:IsVisible() and matches(fill, spellID, event) then CAST_EVENTS[event](fill, complete) end
+	end
+end
+
+-- Our own frames only: an error hides every fill and stops them, with a debug line.
+local function castGuarded(fn, ...)
+	if castFailed then return end
+	local ok, err = pcall(fn, ...)
+	if ok then return end
+
+	castFailed = true
+	for _, fill in ipairs(fills) do if fill.cast then fill.cast:Hide() end end
+	ns.debug("cast fill error: %s", tostring(err))
+end
+
+-- UpdateCastingAnimation, only while a cast is in progress (no reads otherwise).
+local function refreshCast(fill, join)
+	local spell = fill.spellOf()
+	if not join and spell == fill.spell then return end
+
+	fill.spell = spell
+	local kind = spell and casting and castKind(spell)
+	if kind then return playCast(fill, kind, true) end
+	if fill.kind then stopCast(fill, true, fill.kind) end
+end
+
+local Fill = {}
+function Fill:Refresh(join) castGuarded(refreshCast, self, join) end
+
+function SlotView.CastFill(parent, anchor, spellOf, cooldown, swipeAlpha)
+	local fill = { parent = parent, anchor = anchor, spellOf = spellOf, cooldown = cooldown, swipeAlpha = swipeAlpha, shape = "circle" }
+	for name, fn in pairs(Fill) do fill[name] = fn end
+	fills[#fills + 1] = fill
+	return fill
+end
+
+local castEvents = CreateFrame("Frame")
+castEvents:SetScript("OnEvent", function(_, event, _, _, spellID, complete)
+	if event == "PLAYER_ENTERING_WORLD" then casting = false return end
+	castGuarded(castEvent, event, spellID, complete)
+end)
+pcall(castEvents.RegisterEvent, castEvents, "PLAYER_ENTERING_WORLD")
+for event in pairs(CAST_EVENTS) do pcall(castEvents.RegisterUnitEvent, castEvents, event, "player") end
+
+---------------------------------------------------------------------------------------------------------------------
+
+-- The spell a view's slot casts: a spell action's id; a macro, item or anything else plays nothing.
+local function slotSpell(view)
+	local slot = view.looked and view.slot
+	if not slot then return end
+	local actionType, id = GetActionInfo(slot)
+	if secret(actionType) or secret(id) or actionType ~= "spell" then return end
+	return id
 end
 
 local View = {}
@@ -281,6 +642,7 @@ function View:SetShape(shape)
 	restyle(self)
 	self:SetPressed(self.pressed, self.byMouse)
 	draw(self)
+	self.castFill:Refresh(true)
 end
 
 function View:SetSlot(slot, fallbackIcon)
@@ -307,8 +669,32 @@ function View:SetPressed(pressed, byMouse)
 	return dy, ds
 end
 
-local function layer(view, drawLayer, subLevel, masked)
-	local texture = view.body:CreateTexture(nil, drawLayer, nil, subLevel)
+-- The HighlightTexture a CheckButton shows under the mouse; the caller's button tells us.
+function View:SetHovered(hovered) self.highlight:SetShown(hovered) end
+
+-- SetupNonBindableSlotBackdrop: only the reserved face slots (Interact, Inspect, Back, Jump) have the black disc.
+function View:SetReserved(reserved) self.backdrop:SetShown(reserved) end
+
+-- The stack over the view's level (see the header); only when that level changed. The cooldowns use their parent's
+-- level, so they follow the body.
+function View:Relevel()
+	local base = self:GetFrameLevel()
+	if self.levelAt == base then return end
+
+	self.levelAt = base
+	self.body:SetFrameLevel(base + 1)
+	local cast = self.castFill.cast
+	if cast then
+		cast:SetFrameLevel(base + 2)
+		cast.irq:SetFrameLevel(base + 2)
+	end
+	self.art:SetFrameLevel(base + 3)
+	self.alert:SetFrameLevel(base + 4)
+	self.text:SetFrameLevel(base + 5)
+end
+
+local function layer(view, drawLayer, subLevel, masked, frame)
+	local texture = (frame or view.body):CreateTexture(nil, drawLayer, nil, subLevel)
 	if masked then texture:AddMaskTexture(view.mask) end
 	return texture
 end
@@ -325,13 +711,36 @@ function SlotView.New(parent)
 	view.backdrop = layer(view, "BACKGROUND", 0, true)
 	view.backdrop:SetAllPoints(body)
 	view.backdrop:SetColorTexture(0, 0, 0, 1)
-	view.shadow, view.icon, view.flash = layer(view, "BACKGROUND", -1), layer(view, "BACKGROUND", 1, true), layer(view, "ARTWORK", 0, true)
-	view.border, view.checked, view.equipped = layer(view, "ARTWORK", 2), layer(view, "OVERLAY", 0), layer(view, "OVERLAY", 1)
+	view.backdrop:Hide()
+	view.shadow, view.icon, view.flash = layer(view, "BACKGROUND", -1), layer(view, "BACKGROUND", 1, true), layer(view, "ARTWORK", 1, true)
+	-- The frame art sits a level over the cast fill, so the fill stays inside the frame's opening (design 2b).
+	local art = CreateFrame("Frame", nil, body)
+	art:SetAllPoints(body)
+	view.art = art
+	view.border, view.equipped = layer(view, "OVERLAY", 0, false, art), layer(view, "OVERLAY", 1, false, art)
+	view.spellHighlight, view.checked = layer(view, "OVERLAY", 2, false, art), layer(view, "OVERLAY", 3, false, art)
+	view.highlight = layer(view, "OVERLAY", 4, false, art)
+	view.highlight:SetBlendMode("ADD")
+	view.highlight:Hide()
+	local spell = view.spellHighlight
+	spell:SetBlendMode("ADD")
+	spell:SetAlpha(SPELL_HIGHLIGHT_ALPHA)
+	spell:Hide()
+	spell.pulse = spell:CreateAnimationGroup()
+	spell.pulse:SetLooping("REPEAT")
+	for order, to in ipairs({ 1, 0 }) do
+		local anim = spell.pulse:CreateAnimation("Alpha")
+		anim:SetOrder(order)
+		anim:SetDuration(SPELL_HIGHLIGHT_HALF)
+		anim:SetSmoothing(order == 1 and "OUT" or "IN")
+		anim:SetFromAlpha(1 - to)
+		anim:SetToAlpha(to)
+	end
 	-- ActionButtonTemplate.xml's cooldowns, in its order and settings, anchored to the icon.
 	local cooldown = CreateFrame("Cooldown", nil, body, "CooldownFrameTemplate")
 	cooldown:SetDrawBling(false)
 	cooldown:SetDrawEdge(false)
-	cooldown:SetSwipeColor(0, 0, 0, 0.64)
+	cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA)
 	local loc = CreateFrame("Cooldown", nil, body, "CooldownFrameTemplate")
 	loc:SetDrawBling(false)
 	loc:SetHideCountdownNumbers(true)
@@ -358,15 +767,18 @@ function SlotView.New(parent)
 	view.cooldown, view.loc, view.charge, view.text, view.count, view.range = cooldown, loc, charge, text, count, range
 	view.alert = CreateFrame("Frame", nil, body, "ActionButtonSpellAlertTemplate")
 	view.alert:Hide()
+	view.castFill = SlotView.CastFill(body, body, function() return slotSpell(view) end, cooldown, SWIPE_ALPHA)
 	-- A view that shows again looks again, like the native slot's OnShow Update; hidden, it stops its range check.
 	view:SetScript("OnShow", function()
-		text:SetFrameLevel(view:GetFrameLevel() + 2)
+		view:Relevel()
 		if view.drawn then draw(view) end
+		view.castFill:Refresh(true)
 	end)
 	view:SetScript("OnHide", syncRange)
 	view:SetScript("OnSizeChanged", function() view:SetPressed(view.pressed, view.byMouse) end)
 	views[#views + 1] = view
 	view:SetShape("circle")
+	view:Relevel()
 	return view
 end
 
@@ -423,3 +835,160 @@ events:SetScript("OnEvent", function(_, event, arg1, inRange, checksRange)
 end)
 pcall(events.RegisterEvent, events, "ACTION_RANGE_CHECK_UPDATE")
 for event in pairs(LOOK_EVENTS) do pcall(events.RegisterEvent, events, event) end
+-- The spellbook and talents refresh the on-bar marks through the first, the crossbar clears them through the second
+-- (PageUnit ClearSpellMappingHighlights); post-hooks read them, writing nothing back.
+local function marksChanged() if not failed then guarded(refresh, "mark") end end
+for _, name in ipairs({ "ActionBarController_UpdateAllSpellHighlights", "ClearOnBarHighlightMarks" }) do
+	if _G[name] then hooksecurefunc(name, marksChanged) end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- /fct slotprobe (debug, read only): every region and child frame of one native crossbar slot per shape and of our
+-- mirror on a slot beside it (else the active bar's first slot of that shape alone), plus the real size of every atlas
+-- the slot uses, for design/native-slot.md 6. Only getters are called, each in a pcall; secret values print "secret".
+-- The lines go to chat and the debug log (turned on, as selftest does).
+
+local PROBE_NATIVE = {
+	"icon", "IconMask", "CircleMask", "SquareMask", "CircleShadow", "SquareShadow", "CircleShadowFocus", "SquareShadowFocus", "SlotBackground",
+	"SlotArt", "SpecialActionIcon", "Flash", "NormalTexture", "PushedTexture", "HighlightTexture", "CheckedTexture", "Border", "NewActionTexture",
+	"SpellHighlightTexture", "PermaboundOverlay", "LevelLinkLockIcon", "CircleGlowFocus", "SquareGlowFocus", "RangeIndicator", "Name",
+}
+local PROBE_NATIVE_FRAMES = {
+	"cooldown", "lossOfControlCooldown", "chargeCooldown", "TextOverlayContainer", "SpellCastAnimFrame", "InterruptDisplay",
+	"TargetReticleAnimFrame", "AutoCastOverlay", "SpellActivationAlert",
+}
+local PROBE_OURS = { "shadow", "backdrop", "icon", "flash", "border", "equipped", "spellHighlight", "checked", "highlight", "count", "range" }
+local PROBE_OURS_FRAMES = { "body", "cooldown", "loc", "charge", "art", "alert", "text" }
+local PROBE_ATLASES = {
+	"CircleMask", "SquareMask", "UI-HUD-ActionBar-IconFrame-Mask", FLASH_ATLAS, "gamepad-actionbar-focus-bg-circ", "gamepad-actionbar-focus-bg-square",
+	"gamepad-actionbar-fx-circglw", "gamepad-actionbar-fx-squareglw", "gamepad-actionbar-circleslot-permabound",
+	"gamepad-actionbar-squareslot-generic-dpadup-normal", "gamepad-actionbar-circleslot-xbox-a-normal",
+}
+
+local function show(...)
+	local out = {}
+	for i = 1, select("#", ...) do
+		local value = select(i, ...)
+		if secret(value) then out[i] = "secret"
+		elseif type(value) == "number" then out[i] = tostring(math.floor(value * 100 + 0.5) / 100)
+		elseif type(value) == "table" then out[i] = value.GetDebugName and value:GetDebugName() or "table"
+		else out[i] = tostring(value) end
+	end
+	return table.concat(out, ",")
+end
+
+local function done(ok, ...)
+	if not ok then return "err" end
+	return show(...)
+end
+
+local function read(object, method, ...)
+	local fn = object[method]
+	if type(fn) ~= "function" then return "n/a" end
+	return done(pcall(fn, object, ...))
+end
+
+local function points(object)
+	local count = tonumber(read(object, "GetNumPoints")) or 0
+	local out = {}
+	for i = 1, count do out[i] = "[" .. read(object, "GetPoint", i) .. "]" end
+	return table.concat(out, " ")
+end
+
+local function probeRegion(add, who, key, region)
+	if not region then return add("%s.%s none", who, key) end
+	add("%s.%s layer %s shown %s atlas %s file %s size %s alpha %s color %s blend %s desat %s masks %s text %s font %s points %s", who, key,
+		read(region, "GetDrawLayer"), read(region, "IsShown"), read(region, "GetAtlas"), read(region, "GetTexture"), read(region, "GetSize"),
+		read(region, "GetAlpha"), read(region, "GetVertexColor"), read(region, "GetBlendMode"), read(region, "IsDesaturated"),
+		read(region, "GetNumMaskTextures"), read(region, "GetText"), read(region, "GetFont"), points(region))
+end
+
+local function probeFrame(add, who, key, frame)
+	if not frame then return add("%s.%s none", who, key) end
+	add("%s.%s frame level %s strata %s shown %s size %s scale %s effective %s alpha %s points %s", who, key, read(frame, "GetFrameLevel"),
+		read(frame, "GetFrameStrata"), read(frame, "IsShown"), read(frame, "GetSize"), read(frame, "GetScale"), read(frame, "GetEffectiveScale"),
+		read(frame, "GetAlpha"), points(frame))
+end
+
+local function probeNative(add, button)
+	local who = read(button, "GetDebugName")
+	add("native %s state %s checked %s action %s", who, read(button, "GetButtonState"), read(button, "GetChecked"), show(button.action))
+	probeFrame(add, "native", "button", button)
+	for _, key in ipairs(PROBE_NATIVE) do probeRegion(add, "native", key, button[key]) end
+	for _, key in ipairs(PROBE_NATIVE_FRAMES) do probeFrame(add, "native", key, button[key]) end
+end
+
+local function probeMirror(add, view)
+	add("mirror over %s shape %s slot %s looked %s", read(view.target, "GetDebugName"), view.shape, show(view.slot), show(view.looked))
+	probeFrame(add, "mirror", "view", view)
+	for _, key in ipairs(PROBE_OURS) do probeRegion(add, "mirror", key, view[key]) end
+	for _, key in ipairs(PROBE_OURS_FRAMES) do probeFrame(add, "mirror", key, view[key]) end
+	local cast = view.castFill.cast
+	probeFrame(add, "mirror", "cast", cast)
+end
+
+local function isSquare(button)
+	local mask = button.SquareMask
+	local shown = mask and mask:IsShown()
+	return not secret(shown) and shown == true
+end
+
+-- The shape's mirror if one shows, and a native slot of that shape it doesn't cover (its group first, else the active bar).
+local function probeTargets(shape)
+	local mirror, covered = nil, {}
+	for _, view in ipairs(views) do
+		if view.target and view:IsVisible() then
+			covered[view.target] = true
+			if not mirror and view.shape == shape then mirror = view end
+		end
+	end
+	local unit = GamepadMainActionBarFrame and GamepadMainActionBarFrame.PageUnit
+	local bar = unit and unit.activeBar
+	local groups = { mirror and mirror.target:GetParent() or false, bar and bar.Left or false, bar and bar.Right or false }
+	for _, group in ipairs(groups) do
+		for i = 1, group and 4 or 0 do
+			local button = group["ActionButton" .. i]
+			if button and not covered[button] and isSquare(button) == (shape == "square") then return button, mirror end
+		end
+	end
+	return nil, mirror
+end
+
+local function inspect()
+	local lines = 0
+	local function add(fmt, ...)
+		local line = string.format(fmt, ...)
+		lines = lines + 1
+		ns.log("slotprobe: " .. line)
+		ns.debug("slotprobe %s", line)
+	end
+	add("build %s, Gamepad UI %s", show(select(2, GetBuildInfo())), show(ns.Active and ns.Active()))
+	for _, shape in ipairs({ "square", "circle" }) do
+		local native, mirror = probeTargets(shape)
+		add("--- %s", shape)
+		if native then probeNative(add, native) else add("no native %s slot found", shape) end
+		if mirror then probeMirror(add, mirror) else add("no %s mirror shown", shape) end
+	end
+	local atlases, seen = {}, {}
+	for _, list in ipairs({ PROBE_ATLASES, SHAPES.circle, SHAPES.square, CAST_ART.circle, CAST_ART.square, CAST_FILL, CAST_DONE }) do
+		for _, atlas in pairs(list) do
+			if type(atlas) == "string" and not atlas:find("\\", 1, true) and not seen[atlas] then
+				seen[atlas] = true
+				atlases[#atlases + 1] = atlas
+			end
+		end
+	end
+	table.sort(atlases)
+	for _, atlas in ipairs(atlases) do
+		local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+		add("atlas %s %s", atlas, info and show(info.width, info.height) or "missing")
+	end
+	return lines
+end
+
+function ns.commands.slotprobe()
+	ns.db.options.debug = true
+	local ok, result = pcall(inspect)
+	if not ok then return ns.log("slotprobe stopped: " .. tostring(result)) end
+	ns.log(string.format("slotprobe: %d lines, also in the debug log (ForeverControllerTweaksDB.debugLog after /reload; /fct debug off to stop)", result))
+end

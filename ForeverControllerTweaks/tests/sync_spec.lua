@@ -1058,6 +1058,115 @@ do
 end
 
 ---------------------------------------------------------------------------------------------------------------------
+-- 1.5.5-beta.5: a half-loaded list at login is not "missing or damaged"
+
+do
+	local function said(text)
+		local n = 0
+		for _, line in ipairs(W.lines) do if line:find(text, 1, true) then n = n + 1 end end
+		return n
+	end
+	local function bodies()
+		local out = {}
+		for i, macro in ipairs(account) do out[i] = macro.body end
+		return table.concat(out, "|")
+	end
+	-- Takes FCT:Sync 1 (or every part) off the list; the returned function puts them back.
+	local function hide(all)
+		local saved, keep = account, {}
+		for _, macro in ipairs(account) do if macro.name ~= "FCT:Sync 1" and not (all and macro.name:find("^FCT:Sync")) then keep[#keep + 1] = macro end end
+		account = keep
+		return function() account = saved end
+	end
+	-- A writes, C takes it and writes a change: A's next login has something to take.
+	local function twoMachines()
+		account = { { name = "Mine", icon = "x", body = "/say mine" } }
+		W.server = W.server + 100
+		local A = machine(settingsA())
+		A.login()
+		run(40)
+		W.server = W.server + 100
+		local C = machine(settingsA())
+		C.login()
+		run(40)
+		W.server = W.server + 100
+		C.ns.db.tweaks.lightBar = "custom"
+		C.ns.Sync.Check(true)
+		run(1)
+		W.server = W.server + 100
+		return A.db
+	end
+	local function loginBefore(m)
+		m.fire("ADDON_LOADED", "ForeverControllerTweaks")
+		m.fire("PLAYER_LOGIN")
+		m.fire("PLAYER_ENTERING_WORLD")
+	end
+
+	-- 1: corrupt (part 1 not in yet) before UPDATE_MACROS, then the whole set.
+	local db = twoMachines()
+	check("beta.5: the set has several parts", ourMacros() >= 2, ourMacros())
+	local before = bodies()
+	local show = hide()
+	W.lines = {}
+	local A = machine(db)
+	loginBefore(A)
+	run(2)
+	show()
+	run(2)
+	A.fire("UPDATE_MACROS")
+	run(40)
+	check("beta.5 corrupt half list: Synced from shown", said("Synced from") == 1 and A.ns.db.tweaks.lightBar == "custom", table.concat(W.lines, " / "))
+	check("beta.5 corrupt half list: no missing or damaged line", said("missing or damaged") == 0)
+	check("beta.5 corrupt half list: nothing written", bodies() == before and A.ns.Sync.Status().state == "ok", A.ns.Sync.Status().state)
+
+	-- 2: none (no part in yet) before UPDATE_MACROS, then the set.
+	db = twoMachines()
+	before = bodies()
+	show = hide(true)
+	W.lines = {}
+	A = machine(db)
+	loginBefore(A)
+	run(2)
+	show()
+	A.fire("UPDATE_MACROS")
+	run(40)
+	check("beta.5 none half list: Synced from shown", said("Synced from") == 1 and A.ns.db.tweaks.lightBar == "custom", table.concat(W.lines, " / "))
+	check("beta.5 none half list: no missing or damaged line, nothing written", said("missing or damaged") == 0 and bodies() == before)
+
+	-- 3: UPDATE_MACROS came with the list half in: the corrupt read asks for a rewrite, the set arrives before it
+	-- goes out; the write's read finds it, merges and doesn't call it damaged.
+	db = twoMachines()
+	before = bodies()
+	show = hide()
+	W.lines = {}
+	A = machine(db)
+	A.login()
+	show()
+	run(40)
+	check("beta.5 rewrite cleared by a found set: Synced from shown", said("Synced from") == 1 and A.ns.db.tweaks.lightBar == "custom", table.concat(W.lines, " / "))
+	check("beta.5 rewrite cleared by a found set: no missing or damaged line, nothing written", said("missing or damaged") == 0 and bodies() == before)
+
+	-- 4: a real none after UPDATE_MACROS on a machine that wrote: the player deleted them.
+	db = twoMachines()
+	hide(true)
+	W.lines = {}
+	A = machine(db)
+	A.login()
+	run(40)
+	check("beta.5 real none: written again and said once", said("missing or damaged") == 1 and ourMacros() >= 1, table.concat(W.lines, " / "))
+
+	-- 5: a corrupt read that stays so past the wait (no UPDATE_MACROS) is real: paused as a damaged set.
+	db = twoMachines()
+	db.sync.base = {}
+	hide()
+	A = machine(db)
+	loginBefore(A)
+	run(8)
+	check("beta.5 real corrupt after the wait: paused", A.ns.Sync.Status().state == "corrupt", A.ns.Sync.Status().state)
+	account = {}
+end
+
+---------------------------------------------------------------------------------------------------------------------
 -- Repair
 
 do

@@ -180,6 +180,7 @@ ns.SlotView = { New = function(parent)
 	function view:SetSlot(slot, icon) self.slot, self.fallback = slot, icon end
 	function view:SetPressed(pressed, byMouse) self.pressed, self.byMouse = pressed, byMouse end
 	function view:SetShape(shape) self.shape = shape end
+	function view:SetHovered(hovered) self.hovered = hovered end
 	view.text = new(nil, view)
 	return view
 end, HealerBadge = function(frame, shown) frame.badge = shown end, EntryIcon = function(entry) return entry and entry.icon end, RingMarker = function(frame, shown) frame.marker = shown end, MarksRing = function(entry) return not not (entry and entry.kind == "ring") end }
@@ -247,6 +248,10 @@ end
 check(touchLine("left", 1):find("spell:133 slot=" .. leftSlot .. " type=action shown=true alpha=1.00", 1, true) and touchLine("right", 1):find("item:111 slot=" .. rightSlot, 1, true), "touch: debug line per button: entry, slot, type, shown, alpha")
 first.scripts.OnMouseDown(first, "LeftButton")
 check(view.pressed == true and view.byMouse == true, "touch: mouse down presses the view")
+first.hooks.OnEnter(first)
+check(view.hovered == true, "touch: the mouse over the button shows the view's hover frame")
+first.hooks.OnLeave(first)
+check(view.hovered == false, "touch: leaving the button hides it")
 first.scripts.OnMouseUp(first, "LeftButton")
 check(not view.pressed, "touch: mouse up releases it")
 first.scripts.OnEnter(first)

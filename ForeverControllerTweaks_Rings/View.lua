@@ -60,6 +60,7 @@ local MOD_SIZE, PLUS_SIZE, MOD_GAP, MOD_Y = 24, 8, 4, -35
 -- The modifier roles each layer is held with (Layout roles; the left one first, as the bottom bar's prompt).
 local LAYER_ROLES = { left = { "leftmod" }, right = { "rightmod" }, bottom = { "leftmod", "rightmod" }, friendly = { "friendly" }, hostile = { "hostile" } }
 local ROUND_SWIPE, SQUARE_SWIPE = "Interface\\CharacterFrame\\TempPortraitAlphaMask", "Interface\\Buttons\\WHITE8X8"
+local SWIPE_ALPHA = 0.8
 -- textAnchorData: the label's offset from its icon every 45 degrees clockwise from the top (WoW y up).
 local LABEL = { { 0, 60 }, { 30, 45 }, { 60, 0 }, { 30, -45 }, { 0, -60 }, { -30, -45 }, { -60, 0 }, { -30, 45 } }
 local RANGE_EVERY = 0.2
@@ -288,6 +289,15 @@ end
 -- A slot (GamepadRadialSegmentTemplate's parts) on its secure slot button: the icon square and unmasked, its
 -- cooldowns, count and proc glow, the gold label, and the disabled segment on the wheel.
 
+-- The spell a ring entry casts, for the native cast fill (SlotView.CastFill): a spell's, or a spell group's top rank;
+-- nothing for items, mounts, macros, game actions and rings, as native slots show none for those.
+local function castSpell(entry)
+	local kind = entry and entry.kind
+	if kind ~= "spell" and kind ~= "spellgroup" then return end
+	local _, _, id = Rings.Attributes(entry)
+	return id and tonumber(id)
+end
+
 local function newSlot(button, wheel)
 	local view = CreateFrame("Frame", nil, button)
 	view:SetSize(GEO.ICON, GEO.ICON)
@@ -306,7 +316,7 @@ local function newSlot(button, wheel)
 	local cooldown = CreateFrame("Cooldown", nil, view, "CooldownFrameTemplate")
 	cooldown:SetDrawBling(false)
 	cooldown:SetDrawEdge(false)
-	cooldown:SetSwipeColor(0, 0, 0, 0.8)
+	cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA)
 	local loc = CreateFrame("Cooldown", nil, view, "CooldownFrameTemplate")
 	loc:SetDrawBling(false)
 	loc:SetHideCountdownNumbers(true)
@@ -330,6 +340,7 @@ local function newSlot(button, wheel)
 	view.alert = CreateFrame("Frame", nil, view, "ActionButtonSpellAlertTemplate")
 	view.alert:Hide()
 	view.cooldown, view.loc, view.charge, view.disabled, view.wheel = cooldown, loc, charge, {}, wheel
+	view.castFill = ns.SlotView.CastFill(view, view, function() return not view.cant and castSpell(view.entry) or nil end, cooldown, SWIPE_ALPHA)
 	return view
 end
 
@@ -380,6 +391,10 @@ local function drawSlot(view, stored, entry, n, i, style)
 	view.cant = shown and not Rings.Attributes(entry)
 	view.file = shown and (entry and entry.icon or stored.icon or QUESTION_ICON) or nil
 	setFly(view, compact, shown, i <= n)
+	-- At the icon's size and shape: the masked round 36 in compact, the square 38 on the wheel.
+	local castFill = view.castFill
+	castFill.shape, castFill.size = compact and "circle" or "square", compact and FLY_ICON or GEO.ICON
+	castFill:Refresh(true)
 	view.cooldown:SetSwipeTexture(compact and ROUND_SWIPE or SQUARE_SWIPE)
 	if not shown or compact then hideSegment(view.disabled) end
 	if not shown then return end
@@ -780,11 +795,21 @@ local function lightLast()
 	healerTip(place)
 end
 
+-- A healer place plays the cast fill only on the place picked last: every place casts the same spell, at its unit.
+local function healerSpell(i)
+	local ring = drawn.ring
+	if not (ring and ring.healer and Rings.LastIndex(ring) == i) then return end
+	return castSpell(Rings.Resolve(ring.entry))
+end
+
 local function drawHealers()
 	local ring = drawn.ring
 	for i = 1, ring.count do
 		local view = views[i]
-		if view then view.pickable = drawHealer(view.heal, Rings.HealerUnits[i], display.backdrops[i]) end
+		if view then
+			view.pickable = drawHealer(view.heal, Rings.HealerUnits[i], display.backdrops[i])
+			view.heal.castFill:Refresh()
+		end
 	end
 	if focused and focused > 0 then return View.Highlight(display, ring.count, focused, false) end
 	if focused then return end
@@ -832,6 +857,7 @@ local function draw(id, mode, side, layer, kind)
 		-- A healer place shows its unit, not the action every place fires.
 		local stored = not healer and i <= n and ring.slots[i] or nil
 		if view then drawSlot(view, stored, Rings.Resolve(stored), n, i, ring.style) end
+		if view then view.heal.castFill:Refresh(true) end
 	end
 	for _, backdrop in ipairs(display.backdrops) do backdrop:SetAlpha(1) end
 	focused = -1
@@ -905,8 +931,12 @@ local function init()
 	for i = 1, Rings.MAX_SLOTS do
 		local button = Rings.Slot(i)
 		views[i] = newSlot(button, display)
-		views[i].heal = newHealer(button)
-		showHealer(views[i].heal, false)
+		local heal = newHealer(button)
+		views[i].heal = heal
+		showHealer(heal, false)
+		-- Over the portrait, the size and shape of a compact slot's icon.
+		heal.castFill = ns.SlotView.CastFill(heal.mid, heal.mid, function() return healerSpell(i) end)
+		heal.castFill.size = FLY_ICON
 		-- A finger (or the mouse) on a touch ring: the slot under it is focused. Hooked, not set: Rings.lua wraps these
 		-- scripts securely, and SetScript would replace the wrap.
 		button:HookScript("OnEnter", function()

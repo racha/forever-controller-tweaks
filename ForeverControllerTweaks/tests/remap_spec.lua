@@ -35,6 +35,17 @@ assert(ours(configs[DS]) and ns.Remap.State() == "ours", "the fight uses our map
 W.run(1)
 assert(ours(configs[DS]), "nothing is written in combat")
 
+-- A config dropped just before the apply (the rings' stick keys CVar written at combat start, the event not seen yet):
+-- the combat apply writes it again; without force nothing is written.
+W.combat = false
+W.run()
+local sets = W.calls.set
+configs[DS] = nil
+assert(ns.Remap.ApplyNow("test") and configs[DS] == nil and W.calls.set == sets, "not combat start: a dropped config waits for its event")
+W.fire("PLAYER_REGEN_DISABLED")
+W.combat = true
+assert(ours(configs[DS]) and W.calls.set == sets + 1, "combat start: a config dropped under the apply is written again")
+
 -- A Blizzard window held open into the fight still gets ours (forced); native comes back after combat.
 W.combat = false
 W.padFree = false

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.5-beta.5 — 2026-12-02
+
+### Changed: our crossbar icons look like the game's own
+- Spells, rings and actions on your remapped buttons and touch buttons now wear the game's own slot frame: the dark bevelled frame, the bronze ring on round slots, the hover frame, the pressed look, and the spellbook highlight. Cooldowns, charges, range and the proc glow match the native slot beside them.
+- **Cast fill:** casting a spell from our icon, a ring slot or a touch button plays the game's gold fill and the burst when it lands, channels and interrupts included.
+- If an icon still looks off, `/fct slotprobe` prints what we see; send us those lines.
+
+### Fixed: the game's own flyouts closed after a ring in a fight
+- After using one of our rings in combat, the game's own flyouts (a hunter's aspects, pet commands) closed as soon as you touched a stick, until the fight ended. And on some layouts (Left = bars, Right = targeting) the pad fell back to the game's default for the rest of the fight.
+- Now, if a ring sits on any of your buttons, the sticks are set up for rings once when the fight starts and never changed during it. Your layout stays for the whole fight, and the game's flyouts keep working: a stick push no longer closes them. After the fight everything goes back as it was.
+- `/fct shieldtest` checks this out of combat: run it, press Cross and push a stick within 5 seconds, and it says what got through.
+
+### Fixed: a Toggle ring on a Circle or Cross combo
+- A Toggle ring opened with a combo such as **L2 + Circle** didn't close with Circle alone. Now Circle closes it, and on a Cross combo Cross uses the aimed slot, or your last pick with Middle: **Use last**.
+
+### Fixed: "The sync macros were missing or damaged" at every login
+- The game sometimes hands addons the macro list a moment late, and sync read that as damaged and wrote its macros again. It now waits for the list before deciding. "Synced from …" still shows when the other computer changed something.
+
 ## 1.5.5-beta.4 — 2026-11-26
 
 ### Fixed: a ring's crossbar button ignored the mouse

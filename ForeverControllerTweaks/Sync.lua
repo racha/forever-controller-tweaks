@@ -23,6 +23,8 @@
 -- with its own bindings or rings asks once (Sync.Choice, the panel's dialog). Replaced sections go to backup (Undo).
 -- Writes and applies run out of combat with the pad free (ns.whenPadFree), never while a ring is open, a slot write
 -- runs or the Macros window is shown, at most every 30 s, and only whole sets: free slots are counted first.
+-- Missing or damaged macros count only on a loaded list (UPDATE_MACROS came, or 5 s of the same read): before that the
+-- list may still be arriving. A read that finds a set clears the rewrite the earlier read asked for.
 -- Messages: FCT_SYNC_SETTLED (once a session: the login read is done; the take-back waits for it),
 -- FCT_SYNC_CHANGED (status changed: the panel redraws), FCT_SYNC_CHOICE (the first-sync question is due).
 local _, ns = ...
@@ -76,7 +78,7 @@ local ICON = "INV_Misc_Note_01"
 local NAME = "FCT:Sync %d"
 local MACRO_CONSTS = Constants and Constants.MacroConsts or {}
 local MAX_ACCOUNT = MACRO_CONSTS.MAX_ACCOUNT_MACROS or 120
-local CHECK_DELAY, WRITE_GAP, POLL, LIST_WAIT = 5, 30, 1, 10
+local CHECK_DELAY, WRITE_GAP, POLL, LIST_WAIT, DOUBT_WAIT = 5, 30, 1, 10, 5
 local MAX_DEPTH = 24
 local PAUSES = { newer = true, full = true, big = true, corrupt = true }
 local LOCAL_KEYBOARD = { dictionary = true, suggest = true, blocked = true }
@@ -1140,7 +1142,8 @@ local phase = "idle"
 -- rewrite: this machine's copy must go out (kept sections, none or damaged macros); damaged: say so once written.
 -- writable: this session merged the server's set, or found none on a loaded list, or may replace a damaged one (this
 -- machine agreed with the set before, or the player pressed Sync now). Nothing is written before.
-local listSeen, rewrite, damaged, writable, choice, toldOnce = false, false, false, false, nil, {}
+-- doubtUntil: a none or corrupt read before UPDATE_MACROS reads again until then (the list may be half in).
+local listSeen, rewrite, damaged, writable, choice, toldOnce, doubtUntil = false, false, false, false, nil, {}, nil
 local lastWrite, checkToken, forceNext, forcedNow = nil, 0, false, false
 
 local function tell(key, text)
@@ -1170,7 +1173,8 @@ local function macroFrameShown()
 end
 
 -- The account list is known once UPDATE_MACROS came, or it already reads macros: an empty read before that is the
--- list not loaded yet, never "no sync macros".
+-- list not loaded yet, never "no sync macros". A list that reads macros before UPDATE_MACROS may still be arriving:
+-- read() doubts a none or corrupt result for DOUBT_WAIT.
 local function listKnown() return listSeen or (call(GetNumMacros) or 0) > 0 end
 
 local function ringOpen()
@@ -1211,7 +1215,7 @@ local function stamp()
 	return any
 end
 
-local schedule, read
+local schedule, read, tryRead
 
 local function write()
 	local s = state()
@@ -1313,6 +1317,17 @@ function read()
 	-- Changes made since the last stamp (while sync was off, or before this login) get their time before the merge.
 	stamp()
 	local remote, why = Sync.ReadRemote()
+	local list = listSeen and "list loaded" or "list not loaded yet"
+	if remote then ns.debug("sync: read found at %d, %d parts, from %s (%s)", remote.at, why, tostring(remote.host), list) end
+	if not remote and why ~= "newer" and not listSeen then
+		doubtUntil = doubtUntil or GetTime() + DOUBT_WAIT
+		if GetTime() < doubtUntil then
+			ns.debug("sync: read %s (%s): reads again", why, list)
+			phase = "waiting"
+			return C_Timer.After(POLL, tryRead)
+		end
+	end
+	if not remote then ns.debug("sync: read %s (%s)", why, list) end
 	if why ~= "newer" and s.paused == "newer" then s.paused, toldOnce.newer = nil, nil end
 	if not remote then
 		if why == "newer" then pause("newer") end
@@ -1325,6 +1340,8 @@ function read()
 		return finish()
 	end
 	if s.paused ~= "full" and s.paused ~= "big" then s.paused, s.need = nil, nil end
+	-- An earlier read (a half-loaded list) may have asked for a rewrite: this set decides it afresh, the merge below.
+	rewrite, damaged = false, false
 	remoteSeen = remote
 	for key, name in pairs(type(remote.pads) == "table" and remote.pads or NONE) do
 		if type(key) == "string" and type(name) == "string" and not s.pads[key] then s.pads[key] = name end
@@ -1342,7 +1359,7 @@ function read()
 	end)
 end
 
-local function tryRead()
+function tryRead()
 	local s = state()
 	if phase ~= "waiting" then return end
 	if not (s and Sync.Available()) or s.on == false then

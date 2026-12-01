@@ -356,6 +356,9 @@ local function newButton(side, i)
 	button:SetScript("OnMouseDown", function() view:SetPressed(true, true) end)
 	button:SetScript("OnMouseUp", function() view:SetPressed(false) end)
 	button:SetScript("OnHide", function() view:SetPressed(false) end)
+	-- The native mouse-over frame; the view itself has no mouse.
+	button:HookScript("OnEnter", function() view:SetHovered(true) end)
+	button:HookScript("OnLeave", function() view:SetHovered(false) end)
 	local empty = CreateFrame("Frame", nil, button)
 	empty:SetAllPoints(button)
 	empty:SetAlpha(EMPTY_ALPHA)
@@ -415,8 +418,8 @@ end
 
 -- Insecure display, so it follows the layer in combat: the shown layer's entry with every state of its slot. A layer
 -- without an entry is empty: nothing drawn in play (the secure button stays where it is, and its tap does nothing),
--- the dimmed empty-slot art while previewing (our window open, or the side's showEmpty). SlotView draws an empty slot as
--- its black backdrop disc, so it hides.
+-- the dimmed empty-slot art while previewing (our window open, or the side's showEmpty). The view hides, so its frame
+-- doesn't draw twice over that art.
 local shownLayer = "T"
 local function draw(button)
 	local entry, slot = button.layers[shownLayer], button.slots[shownLayer]

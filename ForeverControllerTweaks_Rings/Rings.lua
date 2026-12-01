@@ -5,8 +5,8 @@
 -- icon, kind } } } } } (1.5.1 kept one list for the account in ns.db.rings: Core.MoveRings hands it out at load).
 -- Per character, the slot each ring fired last: ns.db.chars[char].ringLast[ring id] = { i, slot id } (healer rings by
 -- their "h<entry id>"); kept only while that slot still holds that action.
--- ns.db.ringAxisSaved: the player's GamePadStickAxisButtons value while a held ring has it switched on by a saved write
--- (a client that refuses the temp value), until put back. It and ns.db.ringMarker stay account-wide.
+-- ns.db.ringAxisSaved: the player's GamePadStickAxisButtons value while a held ring or a fight has it switched on by a
+-- saved write (a client that refuses the temp value), until put back. It and ns.db.ringMarker stay account-wide.
 -- stick: which stick aims a held ring, "right", "left" or "dynamic" (opened from a D-pad cell: right; from a face
 -- button cell: left, the hand that isn't on the button; from a stick press: the other stick). Touch rings are tapped.
 -- show: how a held ring stays up. "toggle": a press opens it and it stays until a slot is used, the button is pressed
@@ -25,15 +25,16 @@
 -- slots, the router's own name for each Face router (Face.lua sets those refs).
 --   _open(id, mode, kind, own, at, layer) lays out and arms the slot buttons, picks the aiming stick (kind: the
 --                         opening cell, "face" or "dpad", for a dynamic ring) and shows the ring ("hold" or "touch").
---                         A held ring binds its keys (below) but own, the key that opened it; that key pressed again
---                         closes it. at: the name of the ring frame's ref to the button a Compact ring opens on, and
+--                         A held ring binds its keys (below) but own, the key that opened it (ps-own); that key
+--                         pressed again closes it. A Toggle ring left open by its release binds own too, when it is one
+--                         of its keys (A uses, B closes, whatever the modifier); at: the name of the ring frame's ref to the button a Compact ring opens on, and
 --                         layer its crossbar layer (a mouse click on a crossbar cell, Face.lua's catcher);
 --   _pick(key)            the slot the aiming stick points at (the largest dot product with a slot direction), nil
 --                         inside the dead zone, where a stick key's own direction stands in; nil on the slot the
 --                         stick pointed at as the ring opened, until it re-centres or moves off it;
 --   _release(ref)         on the held button's release: aimed (or with a pick the stick keys kept), closes the ring
 --                         and arms that button's typerelease with the slot's action; nothing aimed, a Hold ring
---                         closes and a Toggle ring stays open;
+--                         closes and a Toggle ring stays open, its opening key bound to the ring from then on;
 --   _key(key, down)       a key the open held ring bound, through the key button: the aiming stick's directions keep
 --                         the pick, and the release that leaves none down (the stick back in the middle) closes the
 --                         ring and fires it, as the native radial menu does; A fires the slot aimed at (or the kept
@@ -60,7 +61,9 @@
 -- for _release and _key to read; nothing insecure decides what fires. The wrap runs them only for a pointer that moved
 -- (the motion argument), so a hidden cursor resting where a ring opens never aims.
 -- Stick keys: the game sends a stick's directions as keys (PADRSTICKUP...) only while the CVar GamePadStickAxisButtons
--- is on, so a held ring switches it on while it is open (below). Without the keys it fires on the button's release or A.
+-- is on, so a held ring switches it on while it is open, and a fight starts with it on when a cell holds a held ring;
+-- it never changes in combat, and a shield keeps the keys from the game's own flyouts (below). Without the keys a ring
+-- fires on the button's release or A.
 -- That CVar covers both sticks, but the other stick's keys are left unbound: an unbound stick key doesn't stop the
 -- analog stick, so that stick keeps walking or moving the camera as the game's own (Stick pass and block, below).
 local ns = ForeverControllerTweaks
@@ -724,6 +727,7 @@ local OPEN = ([[
 	end
 	self:SetAttribute("ps-layer", layer)
 	self:SetAttribute("ps-kind", kind)
+	self:SetAttribute("ps-own", own)
 	self:SetAttribute("ps-at", l and true or nil)
 	for i = 1, %d do
 		local slot = self:GetFrameRef("slot" .. i)
@@ -800,7 +804,8 @@ local HELD = [[
 -- The button's release fires the slot aimed at, else a pick the stick keys kept (the button and the stick let go
 -- together, the release can read the stick already centred while its direction key is still down; that key's release
 -- then finds the ring closed), else on a Hold ring the slot the mouse is on, and closes the ring. With nothing to fire
--- a Hold ring closes, a Toggle ring stays open (its release only opened it, the pointer may rest on a slot).
+-- a Hold ring closes, a Toggle ring stays open (its release only opened it, the pointer may rest on a slot) and takes
+-- its opening key too.
 local RELEASE = [[
 	local ref = ...
 	local button = ref and self:GetFrameRef(ref)
@@ -817,7 +822,19 @@ local RELEASE = [[
 	self:SetAttribute("ps-trace", format("release %s len=%.2f now=%s kept=%s mouse=%s down=%s show=%s", ref, len or -1, tostring(now), tostring(self:GetAttribute("ps-pick")), tostring(self:GetAttribute("ps-hover")), held, tostring(show)))
 	-- A Hold ring let go in the middle fires its last pick with middle "last"; a Toggle ring's release only opened it.
 	if pick == nil and show == "hold" then pick = self:RunAttribute("_last", id) end
-	if not pick and show ~= "hold" then return end
+	if not pick and show ~= "hold" then
+		-- The opening key now goes to the ring as well (it skipped it so this release reached the router): B on a B combo
+		-- closes it pressed alone, A on an A combo uses it. A key the ring doesn't bind (a D-pad, a paddle) closes it
+		-- pressed again on its layer, through the router.
+		local own, side = self:GetAttribute("ps-own"), self:GetAttribute("ps-aimside")
+		for k = 1, own and self:GetAttribute("ps-keyn") or 0 do
+			if self:GetAttribute("ps-bind" .. side .. k) == own then
+				for m = 1, self:GetAttribute("ps-modn") do self:SetBindingClick(true, self:GetAttribute("ps-mod" .. m) .. own, "ForeverControllerTweaksRingKey", own) end
+				self:SetAttribute("ps-trace", "toggle open: " .. own .. " bound")
+			end
+		end
+		return
+	end
 	self:RunAttribute("_close")
 	if not pick then return end
 	self:RunAttribute("_arm", ref, "typerelease", id, pick)
@@ -983,6 +1000,7 @@ local function setup()
 	frame:SetAttribute("_hover", HOVER)
 	frame:SetAttribute("ps-keyn", #KEYS.right)
 	frame:SetAttribute("_toggle", TOGGLE)
+	frame:SetAttribute("ps-modn", #MODS)
 	for m, prefix in ipairs(MODS) do frame:SetAttribute("ps-mod" .. m, prefix) end
 	for side, list in pairs(KEYS) do
 		for k, key in ipairs(list) do
@@ -1289,20 +1307,29 @@ frame:HookScript("OnAttributeChanged", function(_, name, value)
 end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Stick keys: GamePadStickAxisButtons on while a held ring is open (touch rings don't aim). Driven by the ring frame's
--- ps-mode, not its OnShow: a held ring can open over a touch ring already up, and a touch ring over a held one.
+-- Stick keys: GamePadStickAxisButtons on while a held ring is open (touch rings don't aim), and for a whole fight when
+-- this character has a held ring on a cell. Every change of the CVar drops our controller config until Remap writes it
+-- again, and Remap can't write in combat, so the CVar never changes in combat: a ring opened in a fight that started
+-- with the keys off fires on the button's release or A only. At combat start (FCT_COMBAT_START, before the lockdown and
+-- before Remap.ApplyNow("combat") writes our config again) the keys go on for the fight if a cell holds a ring or a
+-- Healer mode binding; the fight's end puts the player's value back, or the close of a held ring still open then.
+-- Out of combat it is driven by the ring frame's ps-mode, not its OnShow: a held ring can open over a touch ring already
+-- up, and a touch ring over a held one.
 -- First as a temp value (C_CVar.SetTempCVar, never saved, so a /reload or a crash mid-ring leaves nothing behind), read
 -- back; a client that refuses it gets the saved write, the player's value kept in ns.db.ringAxisSaved and put back
--- at the next login if the ring never closed. A close in combat puts it back after the fight. Never written when it
--- already holds the wanted value. A failed write leaves the button's release and A to fire.
+-- at the next login if the ring never closed. Never written when it already holds the wanted value. A failed write
+-- leaves the button's release and A to fire.
 -- The write and its restore change the controller config, so a held ring holds Remap (Remap.Hold) from its open until
--- the CVar is back: no ApplyConfigs mid-aim or with the stick keys still on.
+-- the CVar is back: no ApplyConfigs mid-aim or with the stick keys still on. Combat start doesn't hold it: the apply
+-- right after must run.
+-- The game's own radial flyouts close on any pad button, a stick key too: while the keys are on by us the shield
+-- (below) keeps only those keys from them, once a run-time check shows it hands the other buttons on.
 -- ponytail: a saved 1 the client didn't apply at login (a known client issue) reads as 1 and isn't rewritten, so
 -- for a player who keeps it on the keys may not come until it is toggled; writing 0 then 1 on open would cover that.
 
 local AXIS = "GamePadStickAxisButtons"
--- engaged: a held ring switched the keys on (or found them on) and holds Remap; temp: on as a temp value; restoring:
--- the restore is queued for the next frame.
+-- engaged: a held ring or the fight switched the keys on (or found them on); a held ring also holds Remap. temp: on as
+-- a temp value; restoring: the restore is queued for the next frame.
 local engaged, temp, restoring
 
 local function writeAxis(value)
@@ -1329,6 +1356,120 @@ local function movedHeld()
 	end
 end
 
+-- The shield: a frame above the game's radial flyouts (FlyoutRadial.lua closes one on any OnGamePadButtonDown) that
+-- takes the stick direction keys and hands every other press on by its OnGamePadButtonDown's return value, as the game's
+-- own radial wheel does (Blizzard_RadialWheel.lua ProcessGamepadButtonDown). That return value is checked at run time,
+-- not assumed (a stick's is ignored, OnGamePadStick): a witness under it, propagating, set up once out of combat and
+-- shown with it, records each press that reached it. The first other press the shield hands on is looked for there the
+-- next frame; missing, the shield is off for the session, so it can never keep A or B from the flyout: the flyout may
+-- then close on a stick push in a fight, as before. /fct shieldtest checks it out of combat.
+-- Shown, out of combat or in, only while a flyout is open, the keys are on by us and no ring of ours is open (its own
+-- keys must reach its bindings). The flyouts are only read and hooked (OnShow, OnHide).
+local L = {
+	SHIELD_OFF = "the game's flyouts may close on a stick push in a fight: this game doesn't let the stick shield pass other buttons on, so it is off for this session",
+	SHIELD_TEST_COMBAT = "shieldtest: out of combat only.",
+	SHIELD_TEST_START = "shieldtest: for 5 seconds, press A, then push a stick.",
+	SHIELD_TEST_PASSED = "shieldtest: %s passed on to the game: the shield is safe and stays on.",
+	SHIELD_TEST_KEPT = "shieldtest: %s was kept from the game: the shield is off for this session.",
+	SHIELD_TEST_NO_PRESS = "shieldtest: no button press seen.",
+	SHIELD_TEST_SWALLOWED = "shieldtest: the stick push (%s) was kept from the game.",
+	SHIELD_TEST_LEAKED = "shieldtest: the stick push (%s) reached the game.",
+	SHIELD_TEST_NO_STICK = "shieldtest: no stick key came (the game sends them only while GamePadStickAxisButtons is on, as in a fight with a ring on a cell).",
+}
+local FLYOUTS = { "GamepadSpellFlyout", "GamepadPetActionFlyout", "GamepadPetSpellFlyout" }
+local STICK_KEYS = {}
+for _, side in ipairs({ "L", "R" }) do
+	for way in pairs(DIRS) do STICK_KEYS["PAD" .. side .. "STICK" .. way] = true end
+end
+local shield = stickFrame("ForeverControllerTweaksRingShield", "FULLSCREEN_DIALOG")
+local witness = stickFrame("ForeverControllerTweaksRingWitness", "BACKGROUND")
+-- verdict: nil untested, "pending" a press is being looked for, "ok" passes on, "off" for the session. testing: the
+-- shieldtest's 5 s, with what the shield got (got) and the witness saw (seen) meanwhile.
+local verdict, testing, got, seen = nil, nil, {}, {}
+witness:SetScript("OnGamePadButtonDown", function(_, key) seen[key] = GetTime() end)
+
+local updateShield
+local function shieldOff(key)
+	verdict = "off"
+	ns.debug("rings: shield off, %s never reached the witness", key)
+	ns.log(L.SHIELD_OFF)
+	updateShield()
+end
+
+shield:SetScript("OnGamePadButtonDown", function(self, key)
+	if testing then got[#got + 1] = key end
+	if STICK_KEYS[key] then return false end
+	if verdict or testing or not self:IsShown() then return true end
+	verdict, seen[key] = "pending", nil
+	C_Timer.After(0, function()
+		if verdict ~= "pending" then return end
+		if not seen[key] then return shieldOff(key) end
+		verdict = "ok"
+		ns.debug("rings: shield checked, %s passed on", key)
+	end)
+	return true
+end)
+
+local hooked, shieldReady = {}, nil
+function updateShield()
+	local open = false
+	for _, name in ipairs(FLYOUTS) do
+		local flyout = _G[name]
+		if flyout and not hooked[name] and flyout.HookScript then
+			hooked[name] = true
+			flyout:HookScript("OnShow", updateShield)
+			flyout:HookScript("OnHide", updateShield)
+		end
+		open = open or not not (flyout and flyout:IsShown())
+	end
+	local ours = temp or ns.db and ns.db.ringAxisSaved ~= nil
+	local up = shieldReady and (testing or open and ours and verdict ~= "off" and not frame:GetAttribute("ps-ring")) or false
+	shield:SetShown(up)
+	witness:SetShown(up)
+end
+Rings.UpdateShield = updateShield
+
+-- Their gamepad buttons and the witness's propagation are set once, out of combat; a hidden frame gets no input.
+local function readyShield()
+	if shieldReady or InCombatLockdown() then return end
+	shieldReady = true
+	shield:EnableGamePadButton(true)
+	witness:EnableGamePadButton(true)
+	witness:SetPropagateKeyboardInput(true)
+	updateShield()
+end
+readyShield()
+ns.On("PLAYER_REGEN_ENABLED", readyShield)
+ns.On("PLAYER_ENTERING_WORLD", updateShield)
+
+-- /fct shieldtest: the shield and the witness up for 5 s, no flyout needed; it reports whether a button press passed
+-- on and a stick push was kept, and settles the check for the session (no press: checked again in the next fight).
+function ns.commands.shieldtest()
+	if InCombatLockdown() or not shieldReady then return ns.log(L.SHIELD_TEST_COMBAT) end
+	if testing then return end
+	testing, verdict, got, seen = true, nil, {}, {}
+	updateShield()
+	ns.log(L.SHIELD_TEST_START)
+	C_Timer.After(5, function()
+		testing = nil
+		local pressed, stick
+		for _, key in ipairs(got) do
+			if STICK_KEYS[key] then stick = stick or key else pressed = pressed or key end
+		end
+		if not pressed then
+			ns.log(L.SHIELD_TEST_NO_PRESS)
+		elseif seen[pressed] then
+			verdict = "ok"
+			ns.log(L.SHIELD_TEST_PASSED:format(pressed))
+		else
+			ns.log(L.SHIELD_TEST_KEPT:format(pressed))
+			shieldOff(pressed)
+		end
+		if not stick then ns.log(L.SHIELD_TEST_NO_STICK) else ns.log((seen[stick] and L.SHIELD_TEST_LEAKED or L.SHIELD_TEST_SWALLOWED):format(stick)) end
+		updateShield()
+	end)
+end
+
 -- The keys on: a temp value first, read back, else the saved write.
 local function keysOn()
 	local current = GetCVar(AXIS)
@@ -1340,19 +1481,39 @@ local function keysOn()
 	local moved = movedHeld()
 	if moved then return ns.debug("rings: stick keys left off, %s (moved by the layout) is held", moved) end
 	temp = setTemp()
-	if temp then return end
-	if ns.db.ringAxisSaved == nil then ns.db.ringAxisSaved = current end
-	writeAxis("1")
+	if not temp then
+		if ns.db.ringAxisSaved == nil then ns.db.ringAxisSaved = current end
+		writeAxis("1")
+	end
+	updateShield()
 end
 
 local function engage()
-	if not ns.db then return end
-	-- Opened again before the last close's restore ran: the keys are still on.
-	if engaged then return end
+	-- Opened again before the last close's restore ran, or in a fight started with the keys on: they are on. In combat
+	-- the CVar can't change (Remap couldn't write our config again): the ring fires on the release or A.
+	if not ns.db or engaged or InCombatLockdown() then return end
 	engaged = true
 	ns.Remap.Hold(true, stillHeld)
 	keysOn()
 end
+
+-- Whether the routed cells this character plays on (its profile in use) hold a ring or a Healer mode binding.
+local function heldRingRouted()
+	local char, device = ns.Face.CharDB(), ns.Device.Current()
+	local key = ns.Profile and select(2, ns.Profile.Current()) or device and device.key
+	local found = false
+	ns.Cells.EachCell(char and key and type(char.cells) == "table" and char.cells[key], function(_, _, entry) found = found or entry.healer or ringOf(entry.id) ~= nil end)
+	return found
+end
+
+-- Combat start, before the lockdown: the keys on for the fight. Remap isn't held: Remap.ApplyNow("combat") runs next
+-- and writes our config again on top of the new value.
+ns.On("FCT_COMBAT_START", function()
+	if engaged or not (ns.db and heldRingRouted()) then return end
+	engaged = true
+	ns.debug("rings: stick keys on for the fight")
+	keysOn()
+end)
 
 local function restoreAxis()
 	restoring = nil
@@ -1370,12 +1531,16 @@ local function restoreAxis()
 		if GetCVar(AXIS) == saved or writeAxis(saved) then db.ringAxisSaved = nil end
 	end
 	engaged = nil
+	updateShield()
 	-- After the write: Remap's settle starts from it.
 	ns.Remap.Hold(false)
 end
 
 frame:HookScript("OnAttributeChanged", function(_, name, value)
-	if name == "ps-ring" then return ns.Fire("FCT_RING_MARKS") end
+	if name == "ps-ring" then
+		updateShield()
+		return ns.Fire("FCT_RING_MARKS")
+	end
 	if name ~= "ps-mode" then return end
 	if value == "hold" then return engage() end
 	if not engaged or restoring then return end

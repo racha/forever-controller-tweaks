@@ -490,6 +490,82 @@ Put a Toggle ring (Compact) on a D-pad cell's base layer, a Hold ring (Full) on 
 7. **Pad unchanged.** The pad's press of every one of these buttons opens and aims as before (Hold and Toggle, the stick, Cross, Circle); touch buttons with rings tap as before.
 8. Throughout: no Lua error, no "blocked" chat line, and `taint.log` has no ForeverControllerTweaks line (above all near GameTooltip). With `/fct debug` on, a click logs `face catcher <cell> LeftButton up: ring <id>`.
 
+### R7. The cast fill on our icons
+
+`/console taintLog 2`, `/fct debug` on. A caster with a spell that has a cast time (Shadow Bolt, Fireball, a heal), a channelled spell (Drain Life, Mind Flay, Arcane Missiles) and, on an Evoker, an empowered spell. Keep each spell on a native crossbar slot too, to compare. Put each one on a routed crossbar cell, a ring slot (one Full ring, one Compact ring), a touch button, and Healer mode on a heal's cell. Also put a macro and an item on cells.
+
+1. **Native first.** Cast from the native slot: a gold fill sweeps across the icon from the left over the cast time, with the inner glow, then a ring of light bursts out when the cast lands. 📸 mid-cast and at the burst.
+2. **Crossbar cell.** Cast the same spell from its routed cell: our icon on that cell shows the same fill, glow and burst, at the slot's size and shape (circle and square, collapsed and expanded). The fill never spills outside the icon. 📸 next to the native slot, mid-cast.
+3. **Touch button.** The same on the touch button, at its size.
+4. **Rings.** Cast from a ring slot, then open the ring again before the cast ends: the slot joins at the cast's progress, not from the start. Full: the square icon; Compact: the round one. A healer ring opened mid-heal shows the fill on the place you just healed, and only there.
+5. **Channel.** A channel fills from the right with the channel art and bursts when it ends. **Empower:** the cast art fills while you hold; letting go bursts.
+6. **Interrupted.** Move or get interrupted mid-cast: the fill goes at once, the interrupt art flashes and a sweep drops through it, and there is no burst.
+7. **Mid-cast.** Start a cast, then flip the crossbar page (L2 / R2 tap) away and back: the cell joins at the progress.
+8. **Same spell twice.** The same spell on a cell and a touch button: both play.
+9. **Nothing else.** A macro, an item, a mount, a game action and a ring button never show it. Another spell's icon stays still while you cast.
+10. **In combat.** Steps 2 to 6 in a fight, against a target dummy and in a dungeon. If the fill doesn't show in combat while the native slot's does, say so: that is the client hiding the cast from addons, and the icon stays still on purpose.
+11. Throughout: no Lua error, no "blocked" chat line, and `taint.log` has no ForeverControllerTweaks line. With `/fct debug` on, a problem logs `cast fill error: …` once and the fills stop until `/reload`.
+
+### R8. Our icons look like the game's own slots
+
+`/console taintLog 2`. Route spells to one D-pad cell (square) and one face cell (round) on the same bar as native slots with spells, so ours sit beside native ones. Set up a touch button of each shape. Take every 📸 at 100% UI scale, with ours and the native slots in the same shot.
+
+1. **Slot report first.** Out of combat, with the routed cells showing, type `/fct slotprobe`. Paste the chat lines (or, after `/reload`, the `slotprobe` lines from `ForeverControllerTweaksDB.debugLog` in SavedVariables) into the report. `/fct debug off` afterwards.
+2. **At rest.** Ours have the same dark bevelled frame as the native slot: rounded inner corners and the icon inset inside the frame. Round ones have the same bronze ring. Same size, same drop shadow, and no washed-out or blurry edge. 📸 the D-pad cluster and the face cluster.
+3. **Expanded.** Hold the bar's modifier. Ours grow with the native slots and keep the same frame and focus glow underneath. 📸
+4. **Pressed.** Press a routed cell with its button: it drops 2 and, on the collapsed bar, shrinks like a native press, with the pressed frame. Click it with the mouse: only the frame changes, nothing moves. Same on a touch button by tap.
+5. **Hover.** Move the mouse over a routed cell and a touch button: the same light hover frame as on a native slot shows. It goes away when the mouse leaves.
+6. **Cooldown and charges.** Use a spell with a cooldown, and one with charges, from the routed cell: the dark swipe and the numbers match the native slot of the same spell. The charge count sits bottom right, over everything, the proc glow included.
+7. **Out of range, unusable, out of mana.** Step out of range: the grey dot turns red, as on the native slot. A spell you can't use dims the same grey; out of mana tints it blue.
+8. **Proc.** A proc glow (for example Hot Streak, Shadow Trance) circles our icon the same size as the native one.
+9. **Casting.** The cast fill (R7) stays inside the frame's opening. The frame draws over it, as on the native slot.
+10. **Spellbook.** Open the spellbook and hover a spell that sits on a routed cell: that cell pulses with the same highlight as the native slots holding it. It stops when you leave the spellbook.
+11. **Reserved slots.** With a face action moved (Interact on another button), its mirror shows the black disc and the bronze ring like the native Interact. A routed spell on a face slot shows no black disc.
+12. **Our extras.** The green healer cross and the gold ring arrow sit on top of the frame, not under it.
+13. Throughout: no Lua error, no "blocked" chat line, and `taint.log` has no ForeverControllerTweaks line.
+
+### R9. The game's flyouts after a ring in a fight
+
+`/console taintLog 2`, `/fct debug` on. A hunter (or another class with a spell flyout, or a pet) with the aspects flyout on the crossbar and a Hold ring on a D-pad cell. Check `/dump GetCVar("GamePadStickAxisButtons")` first: it should say 0.
+
+1. **Shield check.** Out of combat, `/fct shieldtest`, then within 5 seconds press Cross and push a stick. It should say Cross **passed on** (the jump happens). The stick line says no stick key came, unless you keep GamePadStickAxisButtons on; then it should say the push **was kept**. If it says Cross **was kept**, the shield turns itself off for the session: report it, and step 5's stick part is expected to fail.
+2. **Out of combat.** Open the aspects flyout from the crossbar and aim with the right stick: it stays open, and letting go on an aspect casts it.
+3. **Fight starts.** Pull a mob. The log shows `rings: stick keys on for the fight`.
+4. **Our ring.** Open the Hold ring, flick at a slot and let go: it fires.
+5. **The flyout, same fight.** Open the aspects flyout: aiming with the right stick keeps it open, and letting go on an aspect casts it. Moving with the left stick doesn't close it either. Press Circle (or Cross) with it open: it closes as the game's own does, and the button's action runs. Do the same with the pet commands flyout.
+6. **After the fight.** `/dump GetCVar("GamePadStickAxisButtons")` says 0 again, and the flyout works as in step 2.
+7. **Held through the end.** Open the Hold ring while the last mob dies and keep it open: the value stays 1 until you let go, then goes back to 0.
+8. **Fail-safe.** In step 5 Circle and Cross always reach the flyout. With `/fct debug` on, the log has `rings: shield checked, <key> passed on` after the first press with a flyout open; never `shield off`.
+9. Throughout: `taint.log` has no ForeverControllerTweaks line, and there is no "blocked" chat line.
+
+### R10. The layout through a fight with a ring
+
+`/fct debug` on. A warrior on the **Left = bars, Right = targeting** preset, with a ring on a cell.
+
+1. **Before.** Out of combat, check L1 / L2 bring up the bars and R1 / R2 target, as the preset sets them.
+2. **In the fight.** Pull a mob. Open the ring, cast from it, then keep fighting: L1 / L2 still bring up the bars and R1 / R2 still target, until the fight ends. `/fct status` in the fight says the layout is applied.
+3. **Twice.** Open and use the ring a second and third time in the same fight: the layout stays.
+4. **No ring on a cell.** Remove the ring from every cell and fight again: no `stick keys on for the fight` line, and the layout stays too.
+5. Throughout: no Lua error and no "blocked" chat line.
+
+### R11. Toggle rings on a Circle or Cross combo
+
+`/fct debug` on. A Toggle ring on **L2 + Circle** and another, with Middle: **Use last**, on **L2 + Cross**.
+
+1. **Circle closes.** Press L2 + Circle and let go of both: the ring stays open. Press Circle alone: it closes, nothing fires. Open it again and press L2 + Circle: it closes too.
+2. **Cross uses.** Use a slot of the Cross ring once. Open it again with L2 + Cross and let go. Press Cross alone with the stick centred: the last slot fires and the ring closes. Open it again, aim at another slot, press Cross: that slot fires.
+3. **Cross with nothing to use.** On the Cross ring with Middle: Cancel, Cross with the stick centred leaves it open; Circle closes it.
+4. **Unchanged.** A Toggle ring on a D-pad cell still closes when its D-pad button is pressed again. A Hold ring on L2 + Circle still closes on the release with nothing aimed.
+5. `/fct ringlog` shows `toggle open: PAD2 bound` (or `PAD1`) after each opening release.
+
+### R12. Sync at login, no false "damaged" line
+
+Sync on, on both computers, `/fct debug` on.
+
+1. **Other computer.** Play on one computer and change something (a binding), then log out. Log in on the other: chat says "Synced from <computer> …" only, with no "The sync macros were missing or damaged" line.
+2. **Same computer.** Log out and in again on that computer: neither line.
+3. **Debug.** `/fct debug` lists one `sync: read …` line per read (found, none, corrupt or newer, and whether the macro list was loaded); a read before the list loaded says "reads again".
+
 ## Reporting results
 
 In a pull request or issue, list the parts you ran and the controllers you used, and say whether `taint.log` was clean. Attach screenshots of anything that looks wrong, with character names and chat cropped out.

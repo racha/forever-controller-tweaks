@@ -17,7 +17,7 @@ function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 local created, registered = {}, 0
 local Mock = {}
 local NOOP = {}
-for name in ("SetAllPoints SetScale ClearAllPoints SetFrameStrata SetFrameLevel SetDesaturated SetColorTexture SetTextColor SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent RegisterUnitEvent"):gmatch("%S+") do NOOP[name] = function() end end
+for name in ("SetAllPoints SetScale ClearAllPoints SetFrameStrata SetFrameLevel SetDesaturated SetColorTexture SetTextColor SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent RegisterUnitEvent SetBlendMode SetLooping SetOrder SetDuration SetSmoothing SetFromAlpha SetToAlpha Play Stop"):gmatch("%S+") do NOOP[name] = function() end end
 Mock.__index = function(_, k) return rawget(Mock, k) or NOOP[k] end
 local function mock(fields)
 	local o = setmetatable(fields or {}, Mock)
@@ -75,6 +75,9 @@ function Mock:SetScript(name, fn) self[name] = fn end
 function Mock:CreateTexture() return mock({ parent = self }) end
 Mock.CreateFontString = Mock.CreateTexture
 Mock.CreateMaskTexture = Mock.CreateTexture
+function Mock:CreateAnimationGroup() return mock({ parent = self }) end
+Mock.CreateAnimation = Mock.CreateAnimationGroup
+function Mock:IsPlaying() return false end
 function Mock:GetNormalTexture() return self.normal end
 function Mock:GetPushedTexture() return self.pushed end
 function Mock:GetCheckedTexture() return self.checkedArt end

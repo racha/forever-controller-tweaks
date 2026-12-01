@@ -16,7 +16,7 @@ function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 local created = {}
 local Mock = {}
 local NOOP = {}
-for name in ("SetScale SetFrameStrata SetFrameLevel SetDesaturated SetColorTexture SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent AddMaskTexture SetTexCoord"):gmatch("%S+") do NOOP[name] = function() end end
+for name in ("SetScale SetFrameStrata SetDesaturated SetColorTexture SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent AddMaskTexture SetTexCoord SetLooping SetOrder SetDuration SetSmoothing SetFromAlpha SetToAlpha"):gmatch("%S+") do NOOP[name] = function() end end
 Mock.__index = function(_, k) return rawget(Mock, k) or NOOP[k] end
 local function mock(fields)
 	local o = setmetatable(fields or {}, Mock)
@@ -50,8 +50,19 @@ function Mock:SetSwipeTexture(t) self.swipe = t end
 function Mock:SetHideCountdownNumbers(v) self.hideNumbers = v end
 function Mock:SetCooldownFromDurationObject(d) self.duration = d end
 function Mock:Clear() self.duration = nil end
-function Mock:CreateTexture() return mock({ parent = self }) end
+function Mock:CreateTexture(_, layer, _, sub) return mock({ parent = self, layer = layer, sub = sub }) end
 Mock.CreateMaskTexture, Mock.CreateFontString = Mock.CreateTexture, Mock.CreateTexture
+function Mock:SetBlendMode(mode) self.blend = mode end
+function Mock:SetFrameLevel(level) self.level = level end
+function Mock:CreateAnimationGroup() return mock({ parent = self, anims = {}, playing = false }) end
+function Mock:CreateAnimation(kind)
+	local anim = mock({ kind = kind })
+	self.anims[#self.anims + 1] = anim
+	return anim
+end
+function Mock:Play() self.playing = true end
+function Mock:Stop() self.playing = false end
+function Mock:IsPlaying() return self.playing end
 
 UIParent = mock({ name = "UIParent" })
 function CreateFrame(_, _, parent, template)
@@ -85,9 +96,16 @@ C_ActionBar = {
 }
 function GetActionInfo(s) local a = actions[s] if a then return a.type, a.id end end
 C_SpellActivationOverlay = { IsSpellOverlayed = function(id) return overlayed[id] end }
+-- The on-bar highlight marks (ActionButton.lua) and the two functions SlotView post-hooks.
+local marks, hooks = {}, {}
+function GetOnBarHighlightMark(slot) return marks[slot] end
+function ActionBarController_UpdateAllSpellHighlights() end
+function ClearOnBarHighlightMarks() end
+function hooksecurefunc(name, fn) hooks[name] = fn end
+function GetBuildInfo() return "1.60.1", "71139" end
 
 local lines = {}
-local ns = { log = function(m) lines[#lines + 1] = m end, debug = function() end }
+local ns = { commands = {}, log = function(m) lines[#lines + 1] = m end, debug = function() end }
 assert(loadfile(dir .. "/SlotView.lua"))("ForeverControllerTweaks", ns)
 local driver, events
 for _, f in ipairs(created) do
@@ -110,6 +128,31 @@ view:SetShape("square")
 check(view.maskAtlas == "SquareMask" and view.border.atlas == "gamepad-actionbar-squareslot-border-normal" and view.shadow.atlas == "gamepad-actionbar-squareslot-dropshadow", "square: SquareMask, square frame and shadow")
 check(view.checked.atlas == "gamepad-actionbar-squareslot-border-selected" and view.cooldown.swipe:find("WHITE8X8") and view.equipped.atlas == "UI-HUD-ActionBar-IconFrame-Border", "square: checked frame, square swipe, square equipped border")
 
+-- The frame and the layers over it (design/native-slot.md 2): the frame at all points of the body, on its own art
+-- frame a level over the cast fill; the body keeps shadow, icon and flash.
+local tl, br = view.border.points.TOPLEFT, view.border.points.BOTTOMRIGHT
+check(tl and tl[1] == body and tl[3] == 0 and tl[4] == 0 and br and br[3] == 0 and br[4] == 0, "frame: anchored at all points of the body")
+check(view.art.parent == body and view.border.parent == view.art and view.equipped.parent == view.art and view.checked.parent == view.art and view.border.layer == "OVERLAY", "frame, equipped and checked on the art frame, OVERLAY")
+check(view.border.sub < view.equipped.sub and view.equipped.sub < view.spellHighlight.sub and view.spellHighlight.sub < view.checked.sub and view.checked.sub < view.highlight.sub, "art order: frame, equipped, spell highlight, checked, hover")
+check(view.shadow.sub == -1 and view.icon.layer == "BACKGROUND" and view.flash.layer == "ARTWORK" and view.flash.sub == 1, "body: shadow, icon, flash at ARTWORK 1")
+check(view.highlight.atlas == "gamepad-actionbar-squareslot-border-hover" and view.highlight.blend == "ADD" and view.highlight.points.TOPLEFT[3] == 0 and not view.highlight.shown, "hover frame: the shape's hover art at all points, ADD, hidden")
+check(view.spellHighlight.atlas == "gamepad-actionbar-squareslot-border-hover" and view.spellHighlight.blend == "ADD" and view.spellHighlight.alpha == 0.4 and not view.spellHighlight.shown, "spell highlight: hover art, ADD at 0.4, hidden")
+local pulse = view.spellHighlight.pulse.anims
+check(#pulse == 2 and pulse[1].kind == "Alpha", "spell highlight: a two-step alpha pulse")
+view:SetHovered(true)
+check(view.highlight.shown, "SetHovered: the hover frame shows")
+view:SetHovered(false)
+check(not view.highlight.shown, "SetHovered(false): hidden")
+check(not view.backdrop.shown, "backdrop: off by default (only the reserved face slots have it)")
+view:SetReserved(true)
+check(view.backdrop.shown, "SetReserved: the black disc under the icon")
+view:SetReserved(false)
+-- The stack over the view's level (3 in this mock): body, cast fill, art, alert, text.
+check(body.level == 4 and view.art.level == 6 and view.alert.level == 7 and view.text.level == 8, "levels: body +1, art +3, alert +4, text +5")
+view:SetShape("circle")
+check(view.border.points.TOPLEFT[3] == 0 and view.highlight.atlas == "gamepad-actionbar-circleslot-border-hover", "circle: the frame still anchored, circle hover art")
+view:SetShape("square")
+
 -- SetSlot: every state of the action slot, with the native calls.
 view:SetSize(40, 40)
 view:SetSlot(5, 999)
@@ -117,6 +160,13 @@ check(view.icon.file == 135812 and view.cooldown.duration == "cd5" and view.loc.
 check(view.count.text == "2" and view.icon.color == "1 1 1" and view.equipped.shown and view.equipped.color == "0 1 0", "SetSlot: count, usable tint, equipped border")
 check(view.alert.shown and view.alert.ProcStartAnim.playing and view.alert.w == 56 and not view.checked.shown and not view.flash.shown, "SetSlot: proc glow at 1.4x, not checked, no flash")
 check(rangeEnabled[5] and not view.range.shown and view.rangeState == nil, "SetSlot: range check on, nothing shown before its first event")
+-- The spellbook's on-bar marks: read when the game refreshes or clears them.
+marks[5] = true
+hooks.ActionBarController_UpdateAllSpellHighlights()
+check(view.spellHighlight.shown and view.spellHighlight.pulse.playing, "spell highlight: the spellbook points at this slot, pulsing")
+marks[5] = nil
+hooks.ClearOnBarHighlightMarks()
+check(not view.spellHighlight.shown and not view.spellHighlight.pulse.playing, "spell highlight: cleared with the marks")
 
 -- Events: each refreshes its own kind at once; nothing is polled.
 actions[5].usable, actions[5].noMana, actions[5].cooldown = false, true, "gcd"
@@ -227,6 +277,14 @@ check(ns.SlotView.EntryIcon({ id = "ring:3", kind = "ring", icon = 8 }) == 8, "e
 ns.Rings = { LiveIcon = function(id) return "live" .. id end }
 check(ns.SlotView.EntryIcon({ id = "ring:3", kind = "ring", icon = 8 }) == "live3", "entry icon: a ring's live icon")
 ns.Rings = nil
+
+-- /fct slotprobe: read only, safe without the Gamepad UI; it says what it couldn't find and how many lines it wrote.
+ns.db = { options = {} }
+local before = #lines
+ns.commands.slotprobe()
+check(#lines > before and lines[#lines]:find("^slotprobe: %d+ lines") and ns.db.options.debug == true, "slotprobe: runs, reports its line count, debug log on")
+check(lines[before + 3]:find("no native square slot found"), "slotprobe: no crossbar, said so")
+ns.db = nil
 
 print(fails == 0 and "slotview_spec: all checks passed" or ("slotview_spec: " .. fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

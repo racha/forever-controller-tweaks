@@ -689,14 +689,16 @@ local function restOf(button)
 	return rest
 end
 
+-- Pad press, mouse press, and whether the catcher is the frame under the mouse (the native HighlightTexture).
 local function pressedOf(mirrorFace)
 	-- The window takes the presses: nothing casts, so no mirror dents.
-	if ns.panelOpen then return false, false end
+	if ns.panelOpen then return false, false, false end
 
 	local face = ns.Face
 	local pad = face and face.Pressed and face.Pressed(mirrorFace.code, mirrorFace.layer)
 	local catcher = face and face.Catcher and face.Catcher(mirrorFace.code, mirrorFace.layer)
-	return pad, catcher and catcher:GetButtonState() == "PUSHED"
+	local foci = catcher and GetMouseFoci and GetMouseFoci()
+	return pad, catcher and catcher:GetButtonState() == "PUSHED", not not (foci and foci[1] == catcher)
 end
 
 -- Returns true while the slot's own art stays hidden: drawn, or merely invisible (so it can't flash back).
@@ -721,9 +723,12 @@ local function showMirror(mirror, mirrorFace)
 	-- A catalog entry draws its shadow slot (not filled yet, or Face.lua without shadow slots: the entry's own icon, no
 	-- states); a face action has no slot and is drawn from its Blizzard button below.
 	if catalog then mirror:SetSlot(mirrorFace.slot, ns.SlotView.EntryIcon(catalog)) else mirror:SetSlot(nil, nil) end
+	-- Only a face action stands in for a reserved slot, so only it keeps that slot's black disc.
+	mirror:SetReserved(not catalog)
 	-- At the slot's rest size; the Blizzard slot under us may itself be moved (its face action pressed through another
 	-- key, ApplyPressedStyle), which is undone. This cell presses from its own key (pad) or its catcher (mouse).
-	local pad, mouse = pressedOf(mirrorFace)
+	local pad, mouse, hovered = pressedOf(mirrorFace)
+	mirror:SetHovered(hovered)
 	local rest = restOf(target)
 	local nativeY, nativeS = nativePressed[target] and ns.SlotView.PRESS_DY or 0, target:GetWidth() - rest
 	mirror:SetSize(rest, rest)
@@ -735,7 +740,7 @@ local function showMirror(mirror, mirrorFace)
 	local shadow, gen = square and target.SquareShadow or target.CircleShadow, mirror.generation
 	copyPoints(shadow, mirror.shadow, mirror.body, gen)
 	copyTexture(shadow, mirror.shadow, nil, gen)
-	mirror.text:SetFrameLevel(mirror:GetFrameLevel() + 2)
+	mirror:Relevel()
 	ns.SlotView.HealerBadge(mirror.text, not not (catalog and catalog.healer))
 	ns.SlotView.RingMarker(mirror.text, ns.SlotView.MarksRing(catalog))
 	if catalog then

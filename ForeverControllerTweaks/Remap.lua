@@ -166,7 +166,10 @@ local function apply(force)
 	resolve()
 
 	local want = wanted(force)
-	if want == applied and not pending and not cleanup and not next(restoring) then return true end
+	-- Combat start: a config that reads as not ours (the rings' stick keys CVar, written just before, drops it) is
+	-- written again, since nothing can be written in the fight.
+	local lost = force and appliedID and not Layout.IsOurs(getConfig(appliedID))
+	if want == applied and not pending and not cleanup and not next(restoring) and not lost then return true end
 	-- Combat start too: a write under an aiming ring breaks it, so the fight starts on what is applied.
 	if holding or settling then
 		if not holdNoted then ns.debug("remap: %s waits until the ring closes", want) end
