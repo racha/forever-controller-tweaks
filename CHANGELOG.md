@@ -1,118 +1,48 @@
 # Changelog
 
-## 1.5.5-rc.1-beta — 2026-12-02
-
-### Fixed: a fight pulled by a ring cast lost your layout
-- Casting from a ring at a mob, so the cast starts the fight, could leave the whole fight on the game's default layout: moved modifiers and targeting didn't work until it ended. Your layout is now set at the pull every time.
-- A ring still open when a fight starts (a Toggle ring left up, a healer ring aiming) closes first, so the layout can be set.
-- Holding a moved button (say L1 as a bar modifier) as a fight ends no longer leaves that bar stuck: the stick setting goes back once you let go.
-- A ring opened while another is held closes the first; only the button that opened a ring fires it.
-- A ring closes when a game window (bags, map) or our window takes the controller.
-- Playing on keyboard, the rings never touch the stick setting.
-- A back paddle given a modifier falls back to the normal trigger on a pad without paddles.
-- `/fct status` and the button glyphs stay right after a `/reload` in a fight.
-
-### Fixed: sync
-- An older copy on the other computer can no longer undo a newer change made here.
-- A character played with sync off no longer replaces its profiles on the other computer with an empty Default.
-- A deleted profile stays deleted on every computer.
-- A setting added by a newer version is kept when an older version syncs.
-- The first-sync question has a **Later** button, and turning sync off drops it.
-- Settings → Sync shows how many of the 20 sync macros it uses.
-
-### Fixed: the on-screen keyboard in chat
-- An erased line forgets its `/w name` (or other channel), so the next line goes to the chat box's own channel.
-- A line the game didn't send stays in the keyboard instead of vanishing.
-- A suggestion taken in the middle of a line keeps the words after the cursor, with no double space.
-- Words with accents count as one word, and the first stick flick after reopening always types.
-
-### Fixed: smaller things
-- A Controller Tweaks macro dragged onto a keyboard action bar is no longer deleted.
-- **Peek map** in a fight: a press opens or closes the map (the hold-to-peek works out of combat).
-- **Undo** after clearing a cell puts the action back on the page it came from.
-- The bags are only scanned for potions and food while one of those actions is bound.
-
-## 1.5.5-beta.5 — 2026-12-02
-
-### Changed: our crossbar icons look like the game's own
-- Spells, rings and actions on your remapped buttons and touch buttons now wear the game's own slot frame: the dark bevelled frame, the bronze ring on round slots, the hover frame, the pressed look, and the spellbook highlight. Cooldowns, charges, range and the proc glow match the native slot beside them.
-- **Cast fill:** casting a spell from our icon, a ring slot or a touch button plays the game's gold fill and the burst when it lands, channels and interrupts included.
-- If an icon still looks off, `/fct slotprobe` prints what we see; send us those lines.
-
-### Fixed: the game's own flyouts closed after a ring in a fight
-- After using one of our rings in combat, the game's own flyouts (a hunter's aspects, pet commands) closed as soon as you touched a stick, until the fight ended. And on some layouts (Left = bars, Right = targeting) the pad fell back to the game's default for the rest of the fight.
-- Now, if a ring sits on any of your buttons, the sticks are set up for rings once when the fight starts and never changed during it. Your layout stays for the whole fight, and the game's flyouts keep working: a stick push no longer closes them. After the fight everything goes back as it was.
-- `/fct shieldtest` checks this out of combat: run it, press Cross and push a stick within 5 seconds, and it says what got through.
-
-### Fixed: a Toggle ring on a Circle or Cross combo
-- A Toggle ring opened with a combo such as **L2 + Circle** didn't close with Circle alone. Now Circle closes it, and on a Cross combo Cross uses the aimed slot, or your last pick with Middle: **Use last**.
-
-### Fixed: "The sync macros were missing or damaged" at every login
-- The game sometimes hands addons the macro list a moment late, and sync read that as damaged and wrote its macros again. It now waits for the list before deciding. "Synced from …" still shows when the other computer changed something.
-
-## 1.5.5-beta.4 — 2026-11-26
-
-### Fixed: a ring's crossbar button ignored the mouse
-- Clicking a crossbar button that opens a ring (or Healer mode) did nothing. Now a left click opens that ring right there, as a touch tap does: click a slot to use it, click outside to close. It follows the crossbar page you're on and works in combat.
-- Hovering the button shows the ring's name; a Healer mode button shows its spell and a line saying it opens Healer mode.
-
-## 1.5.5-beta.3 — 2026-11-26
-
-### Changed: the settings window is easy to drive with the D-pad
-- The D-pad now moves freely up, down, left and right on every tab. No more dead ends: in Tweaks you can cross the columns from any row, and in Rings you can go from the settings up to the ring and left to the ring list.
-- **Choices are real dropdowns,** like the game's own settings. No more left/right arrows: press **A** (or click) on a choice and a list opens under it. Up and down move, **A** picks, **B** closes. The current option is gold. Rumble patterns play once when you pick one, and **Y** tests them.
-- **Sliders:** press **A** to grab one, then left and right change it. **A** or **B** lets go, and up or down lets go and moves on.
-- In Bindings, **Page n of 3** opens a page list; L2 and R2 still flip pages.
-
-### New: rings take the mouse
-- Like the game's own radial flyout: move the mouse over a ring's slot and it lights up with its tooltip (the party member on a healer ring). Click it to use it, right click to close the ring. Works on Hold, Toggle and healer rings, in combat too.
-- On a Hold ring, letting go of the button with the stick centred uses the slot under the mouse. A pushed stick still wins.
-
-### New: the logo in the window's corner
-- The Controller Tweaks window wears the round logo in its top-left corner, in the game's gold portrait ring. **Restart the game once** (not just /reload) so the new picture loads.
-
-## 1.5.5-beta.2 — 2026-11-26
-
-### Fixed: the other stick feels native while a ring is open
-- Beta.1's fix moved you with keys instead of the stick: opening a ring cancelled your run, the camera stayed locked while you turned, and the right stick turned your character in place instead of the camera.
-- Now the stick you don't aim with is the game's own stick again. A ring on the right stick: the left stick walks and runs as usual, and the camera follows. A ring on the left stick: the right stick moves the camera as usual. Only the aiming stick is kept from the game, and after you let go it stays kept until it's back in the middle, so you don't walk off or swing the camera. Works in combat.
-- The **Ring open: left stick moves** and **Ring open: right stick turns** settings are gone: there's nothing to turn off any more.
+## 1.5.5 — 2026-12-02
 
 ### New: different rings and actions on each crossbar page
-- A button's ring or action now belongs to the crossbar page you set it on, so page 1, 2 and 3 can each have their own. Switch pages in Bindings with **L2 / R2** and set each one.
-- Your current setup is copied to all three pages, so nothing changes until you edit a page. The back paddles, L3 / R3 and the Jump, Back, Interact and Inspect spots stay the same on every page.
+- A button's ring or action belongs to the crossbar page you set it on, so pages 1, 2 and 3 can each have their own. Switch pages in Bindings with **L2 / R2**, or pick one from **Page n of 3**.
+- Your setup is copied to all three pages, so nothing changes until you edit a page. The back paddles, L3 / R3 and the Jump, Back, Interact and Inspect spots are the same on every page.
 
-### Fixed: forms and stances, again
-- A macro or ring on the stance bar's layer still didn't fire in some forms. The press now asks the game which form bar is up at that moment, so it works in Stealth, Cat and Bear Form and stances.
-- `/fct status` shows a form line (what the addon sees for your form). If a form still misbehaves, send us that line.
+### Changed: our crossbar icons look like the game's own
+- Spells, rings and actions on your remapped buttons and touch buttons wear the game's own slot frame: the bevelled frame, the bronze ring on round slots, the hover and pressed look, and the spellbook highlight. Cooldowns, charges, range and the proc glow match the native slot beside them.
+- **Cast fill:** casting from our icon, a ring slot or a touch button plays the game's gold fill and the burst when it lands, channels and interrupts included.
+- Your bindings stay on the crossbar while the Controller Tweaks window is open, on the page shown, and update as you edit.
 
-### Fixed: Best healing potion and Best mana potion
-- They did nothing when the potions weren't loaded yet after login, or when the game filed a potion under another kind of item. They now find them, and say so when you have none.
+### Rings: native sticks, the mouse, and fights
+- **The other stick is the game's own** while a ring is open: aim with the right stick and the left one walks and runs as usual (and the other way round). The aiming stick is kept from the game until it's back in the middle.
+- **The mouse:** hover a ring's slot to light it up with its tooltip, click to use it, right click to close. On a Hold ring, letting go of the button with the stick centred uses the slot under the mouse. A left click on a ring's crossbar button opens the ring there; hovering it names the ring.
+- **Fights:** when a ring or Healer mode sits on one of your buttons, the sticks are set up for rings when the fight starts and never changed during it. Your layout holds for the whole fight, also when a ring cast pulls the mob, and the game's own flyouts (aspects, pet commands) keep working. A ring still open at the pull closes first. `/fct shieldtest` checks the flyout part out of combat.
+- **Toggle rings** opened with a combo such as **L2 + Circle** close with Circle alone; on a Cross combo, Cross uses the aimed slot or your last pick.
+- One held ring at a time, and a ring closes when a game window or our window takes the controller.
 
-### New: Options → AddOns page
-- **Forever Controller Tweaks** is listed under Options → AddOns, with a button that opens the addon's window. The controller can't reach that page's button (the game only lets it move through setting rows); use the mouse or touch, or the usual shortcut.
+### Fixed: forms and stances
+- In a form that swaps a bar (Cat or Bear Form, Stealth, stances), a face button with a ring or action on that bar's layer sometimes cast the normal bar's spell. The press now goes to the form's bar whenever it's up on that page. `/fct status` shows a form line.
 
-### Changed: your bindings stay on the crossbar while the window is open
-- With Bindings (or any of the addon's tabs) open, the crossbar used to show the game's own face actions, so it looked as if your bindings were gone. It now keeps showing your bindings, on the page shown, and updates as you edit. Your buttons still drive the window and cast nothing while it's open.
+### Changed: the settings window is easy to drive with the D-pad
+- The D-pad moves freely in all four directions on every tab.
+- **Choices are dropdowns,** like the game's own settings: **Cross** opens a list, up and down move, **Cross** picks, **Circle** closes. **Sliders:** **Cross** grabs one, left and right change it.
+- The round logo sits in the window's corner. **Restart the game once** (not just /reload) so it loads.
+- **Forever Controller Tweaks** is listed under Options → AddOns, with a button that opens the window (mouse or touch only).
 
-### Fixed: keyboard Shift and Symbols moved around
-- Depending on your modifier setup, Shift and Symbols on the on-screen keyboard jumped between L1, L2 and R1. They're now always the physical triggers: **L2** is Shift, **R2** is Symbols, both together the extra symbols. L1 does nothing on the keyboard.
+### Fixed: sync
+- No more "The sync macros were missing or damaged" at every login.
+- An older copy on the other computer can no longer undo a newer change, a character played with sync off no longer replaces its profiles with an empty Default, and a deleted profile stays deleted.
+- The first-sync question has a **Later** button. Settings → Sync shows how many of the 20 sync macros it uses.
+- Sync is written in a new format: a computer still on 1.5.4 or older pauses sync and says to update; it never writes over the newer copy. Update every computer you sync.
 
-### Sync
-- Sync is written in a new format that carries the per-page bindings. A computer still on 1.5.4 or older pauses sync and says to update; it never writes over the newer copy.
+### Fixed: the on-screen keyboard
+- **L2** is always Shift and **R2** Symbols, whatever your modifier setup.
+- In chat, an erased line forgets its `/w name`, a line the game didn't send stays in the keyboard, and a suggestion taken mid-line keeps the words after the cursor.
 
-## 1.5.5-beta.1 — 2026-11-25
-
-### Fixed: a ring stopped your movement
-- While a held ring was open, the stick you don't aim with did nothing: you stopped running (unless Auto Run was on), or the camera froze. The game's stick-as-buttons setting that rings need covers both sticks.
-- Now that stick keeps working. A ring that aims with the right stick: the **left stick moves you**, full speed in 8 directions. A ring that aims with the left stick: the **right stick turns and tilts the camera**, at a fixed speed. The ring still aims and fires as before. Healer rings too; touch rings don't change.
-- Close the ring while still running and you keep running until you let the stick go; you never keep running after that.
-- After a ring is used in combat, both sticks keep working this way until the fight ends: the left stick moves you (8 directions, full speed) and the right stick turns the camera (a fixed speed). After the fight they are analog again.
-- Each stick has its own setting in Tweaks → Controller: **Ring open: left stick moves** and **Ring open: right stick turns**. Both are on; turn one off to get the old behaviour for that stick.
-
-### Fixed: a shapeshift form cast the normal bar's spell
-- In a form that swaps a bar (a Druid's Cat or Bear Form, a Rogue's Stealth, a Warrior's stances), a face button with a ring or another action on that bar's layer sometimes cast the normal bar's spell instead of the form's, which knocked a Druid out of form. Rebinding a spell only fixed it for a while.
-- The button now follows the game's own rule: while the form's bar is up and you are on its page, the press goes to the form's bar, even in the instant after you shift or while the bar isn't drawn yet. On other pages, and out of form, it goes to your normal bar or your ring as before.
+### Fixed: smaller things
+- **Best healing potion** and **Best mana potion** find potions loaded late after login, and say so when you have none.
+- A Controller Tweaks macro dragged onto a keyboard action bar is no longer deleted.
+- **Peek map** in a fight: a press opens or closes the map.
+- **Undo** after clearing a cell puts the action back on the page it came from.
+- A back paddle given a modifier falls back to the normal trigger on a pad without paddles.
 
 ## 1.5.4 — 2026-11-21
 
