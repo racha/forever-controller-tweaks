@@ -496,7 +496,8 @@ function Actions.Find(id)
 	end
 end
 
--- Macro names on this character's gamepad storage and shadow slots, or nil when the range can't be read (then nothing is deleted).
+-- Macro names on this character's keyboard bars (1-144: a player may drag ours there), gamepad storage and shadow
+-- slots, or nil when the range can't be read (then nothing is deleted).
 local function usedMacros()
 	local first = C_GamepadUI and call(C_GamepadUI.GetFirstGamepadActionStorageSlotIndex)
 	if not first then return nil end
@@ -510,6 +511,7 @@ local function usedMacros()
 			end
 		end
 	end
+	scan(1, SHADOW_FIRST - 1)
 	scan(first, first + STORAGE_SLOTS - 1)
 	scan(SHADOW_FIRST, SHADOW_LAST)
 	return used

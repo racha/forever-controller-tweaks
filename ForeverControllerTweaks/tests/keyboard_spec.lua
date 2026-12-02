@@ -59,6 +59,10 @@ assert(K.CharToByte("a€b", 2) == 4 and K.CharToByte("a€b", 0) == 0 and K.Cha
 assert(K.WordAt("need a heal", 11) == "heal" and select(2, K.WordAt("need a heal", 11)) == 8)
 assert(K.WordAt("don't go", 3) == "don't" and K.WordAt("hi ", 3) == nil and K.WordAt("", 0) == nil)
 assert(K.WordAt("x 12ab", 6) == "ab", "a word starts with a letter")
+assert(K.WordAt("über", 5) == "über" and select(2, K.WordAt("über", 5)) == 1 and K.WordAt("la straße", 10) == "straße", "a UTF-8 letter is part of the word")
+local utf = {}
+K.Learn(utf, "über die straße")
+assert(utf["über"] == 1 and utf["straße"] == 1 and utf.ber == nil and utf.stra == nil, "whole UTF-8 words are learned")
 
 -- Suggestions: ranking, case, autocorrect, cap, normalise.
 local dict = {}
@@ -246,7 +250,7 @@ end
 
 local handlers = {}
 ns.On = function(event, fn) handlers[event] = handlers[event] or {} table.insert(handlers[event], fn) end
-local function fire(event) for _, fn in ipairs(handlers[event] or {}) do fn() end end
+local function fire(event, ...) for _, fn in ipairs(handlers[event] or {}) do fn(...) end end
 ns.Active = function() return true end
 ns.db = { keyboard = { open = "always" } }
 -- The pad as Remap and the game see it: outputs is Remap.Outputs() (nil = native), held what IsKeyDown reads.
@@ -504,6 +508,85 @@ assert(got.save == "zappy line" and enters == entersBefore and not ns.db.keyboar
 V.Observe()
 V.Press("PAD4")
 assert(got.cancel == "zappy line" and escapes == 0 and not frame:IsShown(), "Close cancels it")
+focus = nil
+V.Observe()
+
+-- Closed with the right stick still out (typed, not re-armed): reopened, the first flick types.
+local flick = newBox()
+focus = flick
+V.Observe()
+V.Stick("Left", 0, 1)
+V.Stick("Right", 0.6, 0)
+assert(flick.text == "b", flick.text)
+V.Stick("Left", 0, 0)
+V.Press("PAD4")
+assert(not frame:IsShown())
+focus = nil
+V.Observe()
+focus = flick
+V.Observe()
+V.Stick("Left", 0, 1)
+V.Stick("Right", 0.6, 0)
+assert(flick.text == "bb", "the stick re-arms on open: " .. flick.text)
+V.Stick("Right", 0, 0)
+V.Stick("Left", 0, 0)
+
+-- Per frame: a box whose text, cursor, situation and channel are unchanged is not scanned or ranked again.
+V.Tick()
+V.Tick()
+local scans, toByte = 0, K.CharToByte
+K.CharToByte = function(...) scans = scans + 1 return toByte(...) end
+for _ = 1, 3 do V.Tick() end
+assert(scans == 0, "unchanged: no scan per frame, " .. scans)
+flick.cursor = 1
+V.Tick()
+assert(scans > 0, "the cursor moved: read again")
+flick.cursor = 2
+V.Tick()
+scans = 0
+flick.text = "ab"
+V.Tick()
+assert(scans > 0, "the same length, other text: read again")
+K.CharToByte = toByte
+focus = nil
+V.Observe()
+
+-- A blocked action right after the keyboard typed in a box: the box is denied (saved when the blocked call is its
+-- own), the keyboard closes and says why.
+local notes = {}
+ns.log = function(msg) notes[#notes + 1] = msg end
+local blocked = newBox()
+function blocked:GetName() return "SomeAddonBox" end
+focus = blocked
+V.Observe()
+V.Type("x")
+fire("ADDON_ACTION_BLOCKED", "OtherAddon", "SomeAddonBox:SetText()")
+V.Observe()
+assert(frame:IsShown() and #notes == 0, "another addon's block is not ours")
+fire("ADDON_ACTION_BLOCKED", "ForeverControllerTweaks_Keyboard", "SomeAddonBox:SetText()")
+V.Observe()
+assert(not frame:IsShown() and notes[1] == K.T.DENIED and ns.db.keyboard.blocked[1] == "someaddonbox", "blocked: denied, saved and said")
+focus = nil
+V.Observe()
+
+-- A secret text (issecretvalue) is never read: such a box doesn't open it, and one that turns secret reads as empty.
+local SECRET = {}
+issecretvalue = function(value) return value == SECRET end
+local hidden = newBox()
+function hidden:GetText() return SECRET end
+focus = hidden
+V.Observe()
+assert(not frame:IsShown() and not V.Valid(hidden), "a secret text: not opened")
+local turning = newBox()
+focus = turning
+V.Observe()
+assert(frame:IsShown())
+function turning:GetText() return SECRET end
+V.Tick()
+assert(#V.State().suggestions >= 0, "read as empty, no error")
+V.Observe()
+assert(not frame:IsShown(), "and the next frame closes it")
+issecretvalue = nil
 focus = nil
 V.Observe()
 print("keyboard_spec: view ok")

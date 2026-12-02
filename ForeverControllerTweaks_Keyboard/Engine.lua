@@ -223,12 +223,15 @@ function K.CharToByte(text, chars)
 	return pos
 end
 
--- The word touching the cursor: the run of [%a][%w']* around it. Returns word, first byte, last byte (or nil).
+-- Word characters, as Suggest's tokenizer has them: a UTF-8 letter's bytes (\128-\255) count, so "über" is one word.
+local WORD, LETTER = "[%w\128-\255']", "[%a\128-\255]"
+
+-- The word touching the cursor: a letter, then word characters. Returns word, first byte, last byte (or nil).
 function K.WordAt(text, cur)
 	local first, last = cur + 1, cur
-	while first > 1 and text:sub(first - 1, first - 1):match("[%w']") do first = first - 1 end
-	while last < #text and text:sub(last + 1, last + 1):match("[%w']") do last = last + 1 end
-	while first <= last and not text:sub(first, first):match("%a") do first = first + 1 end
+	while first > 1 and text:sub(first - 1, first - 1):match(WORD) do first = first - 1 end
+	while last < #text and text:sub(last + 1, last + 1):match(WORD) do last = last + 1 end
+	while first <= last and not text:sub(first, first):match(LETTER) do first = first + 1 end
 	if first > last then return end
 	return text:sub(first, last), first, last
 end
@@ -252,7 +255,7 @@ wait walk want warrior was water way we well went west what when where which whi
 wont work world would yes yet you your
 ]]
 
-local function lowerWords(line, fn) for word in line:gmatch("%a[%w']*") do if #word >= 2 then fn(word:lower()) end end end
+local function lowerWords(line, fn) for word in line:gmatch(LETTER .. WORD .. "*") do if #word >= 2 then fn(word:lower()) end end end
 
 function K.Seed(dict) lowerWords(K.BASE, function(word) dict[word] = dict[word] or 1 end) end
 

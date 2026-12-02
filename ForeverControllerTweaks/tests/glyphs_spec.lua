@@ -642,6 +642,10 @@ local markView = mirrorOn(rCell)
 check(#lines == chatSecret and driver.shown, "secret texcoords, color, alpha, anchors: the overlay keeps running (got " .. tostring(lines[#lines]) .. ")")
 check(out["bottomBar.Left.ActionButton3"] and markView and isSecretMock(markView.icon.coords[4]) and isSecretMock(markView.icon.offset[1]), "secrets go straight to the setters (texcoords, anchor offsets)")
 check(rCell.icon.alpha == 0, "a slot texture with a secret alpha is still hidden under the mirror")
+rCell.SquareMask.IsShown = function() return secret(true) end
+run()
+check(#lines == chatSecret and markView.shape == "circle", "a secret mask state: the overlay keeps running, drawn round")
+rCell.SquareMask.IsShown = nil
 markIcon.GetAtlas = function() return secret("raid-marker") end
 for _ = 1, 2 do run() end
 check(#lines == chatSecret and isSecretMock(markView.icon.atlas), "a secret atlas is set as is, every frame")
@@ -690,6 +694,12 @@ check(not marker.rows[1].pressed.shown and pressed.shown and top == 0.5 and math
 check(math.abs(left - 5 / 60) < 1e-9 and math.abs(right_ - 55 / 60) < 1e-9, "R1 held: the 60-wide pressed art's glow margin is cropped off")
 check(pressed.offset[1] == 0 and pressed.offset[2] == -22.5 and pressed.w == 50 and pressed.h == 22.5, "R1 held: pressed art stays inside the tab's bottom half")
 check(pressed.mask == marker.mask and marker.rows[2].wash.mask == marker.mask and marker.mask.atlas == "gamepad-targeting-right-shoulder-bg", "split rows masked to the tab's shape")
+issecretvalue = isSecretMock
+U.LeftShoulderHighlight.IsShown = function() return secret(true) end
+local chatMarker = #lines
+run()
+check(#lines == chatMarker and not marker.rows[2].pressed.shown, "a secret highlight: not drawn pressed, the overlay keeps running")
+U.LeftShoulderHighlight.IsShown, issecretvalue = nil, nil
 U.LeftShoulderHighlight.shown, U.RightShoulderIcon.atlas = false, "gamepad-targeting-hostile"
 entry.roles = { L1 = "hostile", R2 = "friendly", L2 = "leftmod", R1 = "rightmod" }
 out = run()

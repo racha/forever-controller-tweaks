@@ -193,7 +193,6 @@ local function charKey()
 	if secret(guid) or type(guid) ~= "string" or guid == "" then return end
 	return guid
 end
-Face.CharKey = charKey
 
 -- The first name, kept in the record for display only.
 local function firstName()
@@ -203,7 +202,6 @@ local function firstName()
 end
 
 local function isGuid(key) return type(key) == "string" and key:find("^Player%-") ~= nil end
-Face.IsGuid = isGuid
 
 local NONE = {}
 
@@ -273,7 +271,6 @@ local function candidates(chars, name, stamps)
 	end)
 	return out
 end
-Face.Candidates = candidates
 
 -- Fill-only, all the way down: what the record lacks comes from old, so a table made early for this character (an
 -- empty cells[profile] from the first apply, empty touch sides) still gets the old record's contents. An entry
@@ -673,12 +670,15 @@ local APPLY_SNIPPET = ([[
 		local catcher = self:GetFrameRef("catcher" .. i)
 		if catcher and routed and catcher:GetAttribute("ps-on") then catcher:Show() elseif catcher then catcher:Hide() end
 	end
-	-- Standing down (state change or ps-enabled off) ends any held press for Face.Pressed.
+	-- Standing down (state change or ps-enabled off) ends any held press for Face.Pressed, and closes an open held ring:
+	-- it would keep A, B and the stick keys bound, and the remap frozen.
 	if not routed then
 		for i = 1, %d do
 			local router = self:GetFrameRef("router" .. i)
 			if router then router:SetAttribute("ps-curlayer", nil) end
 		end
+		local rings = self:GetFrameRef("rings")
+		if rings and rings:GetAttribute("ps-mode") == "hold" then rings:RunAttribute("_close") end
 		return
 	end
 	for i = 1, %d do
@@ -761,6 +761,7 @@ local ringsLinked
 local function linkRings()
 	if ringsLinked or not ns.Rings then return end
 	ringsLinked = true
+	SecureHandlerSetFrameRef(header, "rings", ns.Rings.Frame())
 	for _, router in ipairs(routers) do
 		SecureHandlerSetFrameRef(router, "rings", ns.Rings.Frame())
 		SecureHandlerSetFrameRef(ns.Rings.Frame(), router:GetName(), router)
@@ -1145,9 +1146,12 @@ local function applyNow(ignorePanel)
 	local mods, unresolved, parts, short = modifierIndexes(), {}, {}, {}
 	-- Shadow slots are written only with the Gamepad UI on (bars 6-8 are the player's otherwise), out of combat and
 	-- not at combat start, and only with this pad's cells known: an unplugged or sleeping pad, or one without cells
-	-- yet, keeps every slot and FCT: macro as they are.
+	-- yet, keeps every slot and FCT: macro as they are. Combat start is also the player already in combat before the
+	-- lockdown: the panel or detection closing in FCT_COMBAT_START re-applies through FCT_PANEL_OPEN, and a listener
+	-- that runs before Face's own can't be flagged.
 	local Actions = ns.Actions
-	local writable = known and Actions and ns.Active() and not ignorePanel and not InCombatLockdown()
+	local starting = UnitAffectingCombat and UnitAffectingCombat("player")
+	local writable = known and Actions and ns.Active() and not ignorePanel and not starting and not InCombatLockdown()
 	if writable then
 		ns.MigrateChar("legacyFaceDone", migrateLegacyFace)
 		ns.MigrateChar("routedUnderDone", clearUnderRouted)
@@ -1248,7 +1252,6 @@ local function applyNow(ignorePanel)
 	for _, override in ipairs(OVERRIDES) do
 		if enabled and unresolved[override.kind] then summary = summary .. ("; %s bar unresolved: moved actions pause while %s"):format(override.kind, override.condition) end
 	end
-	Face.paused = enabled and (unresolved.pet and "pet" or unresolved.stance and "stance") or nil
 	-- The bars can appear a few frames after the Gamepad UI turns on.
 	if not actionBars and ns.Active() and retries < BAR_RETRIES and C_Timer.After then
 		retries = retries + 1
@@ -1286,6 +1289,10 @@ function Face.State()
 	local shadow = ns.Actions and ns.Actions.ShadowState and ns.Actions.ShadowState() or "none"
 	return string.format("%s, state %s, shadow %s, catchers %d", summary, tostring(header:GetAttribute("state-face")), shadow, shown)
 end
+
+-- Whether the routers hold their keys (the Gamepad UI on, cells to route, the panel closed or combat starting), as of
+-- the last apply.
+function Face.Routed() return not not header:GetAttribute("ps-enabled") end
 
 -- The shadow action slot a routed cell fires, or nil (as of the last apply).
 function Face.Slot(code, layer) return shadowOf[code .. "/" .. tostring(layer)] end

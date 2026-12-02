@@ -58,6 +58,20 @@ end)
 W.run()
 assert(ran[1] == "outer" and ran[2] == "inner")
 
+-- A job that throws doesn't stall the others, even when they run from whenPadFree; its error is raised a frame later.
+ran = {}
+W.padFree = false
+ns.whenPadFree("bad", function() error("bad job") end)
+ns.whenPadFree("good", job("good"))
+W.padFree = true
+W.timers = {}
+assert(pcall(ns.whenPadFree, "third", job("third")), "the throw stayed in the queue")
+assert(ran[1] == "good" and ran[2] == "third" and #ran == 2)
+assert(#W.timers == 1)
+local ok, err = pcall(W.timers[1].fn)
+assert(not ok and tostring(err):find("bad job"), "raised again")
+W.timers = {}
+
 -- FCT_PAD_FREE: on every change, and at every PLAYER_ENTERING_WORLD.
 local free = {}
 ns.On("FCT_PAD_FREE", function(value) free[#free + 1] = value end)

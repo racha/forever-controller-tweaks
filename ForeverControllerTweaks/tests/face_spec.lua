@@ -599,14 +599,14 @@ for _, b in ipairs(actionBars.possessBar.actionButtons) do b.protected = false e
 ns.Fire("GAMEPAD_POSSESS_BAR_OVERRIDE_CHANGED")
 W.combat = true
 cond("pet", true)
-check(count() == 0 and ns.Face.paused == "pet" and ns.Face.State():find("pet bar unresolved: moved actions pause while [pet]", 1, true), "unresolved pet bar: native while [pet], status says so")
+check(count() == 0 and ns.Face.State():find("pet bar unresolved: moved actions pause while [pet]", 1, true), "unresolved pet bar: native while [pet], status says so")
 cond("pet", false)
 check(count() == 2, "pet gone: routed")
 W.combat = false
 for _, b in ipairs(actionBars.possessBar.actionButtons) do b.protected = true end
 W.cvars.GamepadPossessBarOverride = "1"
 ns.Fire("GAMEPAD_POSSESS_BAR_OVERRIDE_CHANGED")
-check(ns.Face.paused == nil, "resolved: nothing paused")
+check(not ns.Face.State():find("unresolved", 1, true), "resolved: nothing paused")
 
 -- Panel open drops the bindings; combat start re-applies them as if it had closed.
 ns.SetPanelOpen(true)
@@ -615,6 +615,25 @@ ns.Fire("FCT_COMBAT_START")
 check(count() == 2, "combat start: routed although the panel is still open")
 ns.SetPanelOpen(false)
 check(count() == 2, "panel closed: on")
+-- The panel (or detection) closing in FCT_COMBAT_START re-applies through FCT_PANEL_OPEN before the lockdown: the player
+-- is in combat already, so nothing is written (no migration, no shadow slot or macro); out of combat it is.
+do
+	local migrate, migrations = ns.MigrateChar, 0
+	ns.MigrateChar = function(...)
+		migrations = migrations + 1
+		return migrate(...)
+	end
+	ns.SetPanelOpen(true)
+	migrations = 0
+	UnitAffectingCombat = function(unit) return unit == "player" end
+	ns.SetPanelOpen(false)
+	check(count() == 2 and migrations == 0, "closed at combat start: routed, nothing written")
+	UnitAffectingCombat = nil
+	ns.SetPanelOpen(true)
+	ns.SetPanelOpen(false)
+	check(migrations > 0, "closed out of combat: the writes run")
+	ns.MigrateChar = migrate
+end
 
 -- A Blizzard window masks our bindings; the pad turning free binds them again.
 W.bindings = {}

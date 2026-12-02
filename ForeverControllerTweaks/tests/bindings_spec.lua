@@ -225,4 +225,27 @@ W.press(b, "PADLTRIGGER")
 check(pageText() == first, "and L2 back")
 UI.CloseAll()
 
+-- Undo puts a cleared cell back where it was cleared: the cell frame shows another page after a flip, and another
+-- profile's cells are never that place.
+do
+	local Picker, JUMP, INTERACT = UI.ActionPicker, { id = "face:jump", name = "Jump", icon = 7 }, { id = "face:interact", name = "Interact", icon = 8 }
+	UI.Bindings.Open()
+	b = UI.Current()
+	assert(ns.Face.SetCellEntry("FB", "R", JUMP, 1) and ns.Face.SetCellEntry("FB", "R", INTERACT, 2))
+	b:Refresh()
+	Picker.ClearCell(rowOf("FB").cells[3])
+	check(ns.Face.CellEntry("FB", "R", 1) == nil and Picker.CanUndo(), "cleared on page 1, Undo offered")
+	b:Focus(nodeOf(b.pageSelector))
+	W.press(b, "PADRTRIGGER")
+	check(rowOf("FB").cells[3].page == 2, "the cell frame shows page 2 now")
+	Picker.Undo()
+	check(ns.Face.CellEntry("FB", "R", 1).id == "face:jump" and ns.Face.CellEntry("FB", "R", 2).id == "face:interact", "Undo: back on page 1, page 2 untouched")
+	Picker.ClearCell(rowOf("FB").cells[3])
+	local other = ns.Profile.New("Undo spec")
+	ns.Profile.Use(other)
+	W.advance(0.2)
+	check(ns.Profile.CurrentId() == other and not Picker.CanUndo(), "another profile: no Undo")
+	UI.CloseAll()
+end
+
 io.stdout:write(("bindings_spec: %d checks passed\n"):format(checks))

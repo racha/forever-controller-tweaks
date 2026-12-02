@@ -110,8 +110,13 @@ local function writeOurs(device, config)
 
 	local merged = Layout.Merge(entry.foreign, config, true)
 	local text = serialize(merged)
-	if written[key] == text and Layout.IsOurs(existing) then return ns.debug("ours %s: unchanged, not written", key) end
-	if write("ours", config.configID, "SetConfig", merged) then written[key] = text end
+	if written[key] == text and Layout.IsOurs(existing) then
+		ns.debug("ours %s: unchanged, not written", key)
+		return true
+	end
+	if not write("ours", config.configID, "SetConfig", merged) then return false end
+	written[key] = text
+	return true
 end
 
 -- A crash, a disabled addon or a logout in combat can leave our config saved; the first apply after login removes
@@ -170,8 +175,10 @@ local function apply(force)
 	-- written again, since nothing can be written in the fight.
 	local lost = force and appliedID and not Layout.IsOurs(getConfig(appliedID))
 	if want == applied and not pending and not cleanup and not next(restoring) and not lost then return true end
-	-- Combat start too: a write under an aiming ring breaks it, so the fight starts on what is applied.
-	if holding or settling then
+	-- A write under an aiming ring breaks it. Combat start writes in the settle: the ring is closed by then, and a pull
+	-- inside the 0.5 s after a ring cast would otherwise run the whole fight on native. A held ring open at the pull is
+	-- closed first by the rings' own FCT_COMBAT_START listener, which lets go of the hold.
+	if holding or settling and not force then
 		if not holdNoted then ns.debug("remap: %s waits until the ring closes", want) end
 		holdNoted = true
 		return false
@@ -201,9 +208,13 @@ local function apply(force)
 	for key, id in pairs(restoring) do
 		if writeNative(id) then restoring[key] = nil end
 	end
+	-- A failed write leaves what was there: the previous state on this pad, native on one just put back.
 	if config then
-		writeOurs(targetDevice, config)
-		setApplied(want, config.configID, want == "ours" and targetOutputs or nil)
+		if writeOurs(targetDevice, config) then
+			setApplied(want, config.configID, want == "ours" and targetOutputs or nil)
+		elseif not (appliedID and sameID(appliedID, config.configID)) then
+			setApplied("native")
+		end
 	else
 		setApplied("native")
 	end
@@ -266,10 +277,21 @@ local function changed()
 	wake()
 end
 
+-- A /reload in combat leaves our config live with nothing written yet: it counts as applied, so State() and the
+-- glyphs (Outputs) are right for the rest of the fight. A detected pad's base config reads as ours too; the fight
+-- started on ours.
+local function seed()
+	resolve()
+	if target and Layout.IsOurs(getConfig(target.configID)) then setApplied("ours", target.configID, targetOutputs) end
+end
+
 ns.On("PLAYER_ENTERING_WORLD", function()
 	ns.Device.Refresh()
 	stale = true
-	if not started then started, cleanup = true, true end
+	if not started then
+		started, cleanup = true, true
+		seed()
+	end
 	wake()
 	tick()
 end)

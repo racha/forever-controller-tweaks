@@ -25,7 +25,7 @@ Forever Controller Tweaks works with any controller WoW Forever can see. Known c
 - **Then the game's button style.** Steam's virtual controller can stand in for any pad, so the addon uses the button style the game reports for it.
 - **Then you.** If neither is certain, the addon asks which kind of controller it is (below) instead of guessing.
 - **Several pads.** When Steam mirrors a physical pad, or two pads are connected, the addon follows the one you're pressing.
-- **One layout per controller.** Each vendor/product pair keeps its own layout and bindings. A Steam virtual pad and the physical pad behind it are separate. **Not now** in the first-start guide is remembered per controller too.
+- **Profiles belong to the character, not the controller.** Whichever pad you play on, the character keeps its profile, layout and bindings. Each controller keeps only its own button numbers and glyph style. **Not now** in the first-start guide is remembered per controller.
 
 ## Controller type cards
 

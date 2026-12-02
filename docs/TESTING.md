@@ -322,18 +322,7 @@ Two computers, A and B, the same account. `/console taintLog 2` on both. New fil
 
 ### O1. Profiles with two controllers
 
-Two controllers (say a DualSense and a GameSir or Xbox pad), one computer. `/console taintLog 2`. New files in this version: restart the game fully once.
-
-1. **Update from 1.5.0.** Log in with the controller you used before: no question, and Bindings and the crossbar are exactly as before. Settings tab → Profile: **This controller** shows a profile named after the controller; Controllers lists every controller you used, each on its own profile. `/fct status` names the profile.
-2. **New controller: the question.** Connect the second controller (or switch to it). It plays at once with the first controller's bindings, and a few seconds later the Settings tab opens with "New controller: <name>": **Use <profile>**, **Copy <profile>…**, **New empty**. Not during a fight, a loading screen, the setup guide (for a controller the addon doesn't know) or What's new: it comes after those. The X doesn't close it.
-3. **Use.** Press **Circle** (that's Use): bind a spell on a free cell with this controller, switch to the other one: the same spell is there. Change a modifier (Bindings → More → a preset) on one: the other follows. The glyphs still show each controller's own symbols.
-4. **Copy.** Settings → **Copy profile**: a profile named "<name> 2" for this controller, with the same bindings. Change a binding: the other controller keeps its own.
-5. **New empty.** Settings → **New profile**: this controller is on the game's own layout with no bindings; switch with **This controller** left / right and everything comes back, out of combat only (in a fight it waits, then switches).
-6. **Rename.** Settings → **Name**, Cross, type with the on-screen keyboard (or a keyboard), Enter: the stepper and the Controllers list show the new name. Escape while typing puts the old one back. A second profile named like an existing one gets " 2".
-7. **Delete.** Settings → **Delete profile** asks first; Cancel keeps it. Delete: the controller moves to the first profile left (its bindings and layout now), the deleted profile's bindings are gone for every character, and Delete is off when only one profile is left.
-8. **The question again.** Connect a third controller: the stepper (D-pad up) picks which profile Use and Copy act on; **Copy…** makes a profile named after the controller with every character's bindings; **New empty** starts empty.
-9. **Commands.** `/fct profile` lists them, this controller's marked; `/fct profile <name>` switches; an unknown name says so.
-10. Throughout: `taint.log` has no ForeverControllerTweaks line, and Back, Jump and Interact work after closing the Settings tab.
+Replaced by Q1 (1.5.4): profiles belong to the character, and the new-controller question, the Controllers list and the **This controller** row are gone.
 
 ### O2. Profiles across computers
 
@@ -365,7 +354,7 @@ Back up `WTF/Account/<ACCOUNT>/SavedVariables/ForeverControllerTweaks.lua` first
 ### P3. Touch buttons per profile
 
 1. After the update every profile has the touch buttons you had.
-2. Settings → **New profile**: the touch bars keep their size and place, with no buttons. Put a button there, switch back (**This controller** left / right): the first profile's buttons are back.
+2. Settings → **New profile**: the touch bars keep their size and place, with no buttons. Put a button there, switch back (Settings → **This character**, pick the first profile): its buttons are back.
 3. **Copy profile:** the copy has the same buttons. Change one: the other profile keeps its own. **Delete profile:** its buttons are gone.
 4. Hidden slots: a touch button's spell in one profile keeps its slot while you play on the other profile ("Slots x / 36" counts it once).
 
@@ -379,7 +368,7 @@ Back up `WTF/Account/<ACCOUNT>/SavedVariables/ForeverControllerTweaks.lua` first
 
 1. Two computers on 1.5.2: rings (per character), touch buttons (per profile) and Camera zoom sync, every character under its `Player-…` ID. Old name-keyed records are never synced.
 2. One computer on 1.5.1, the other on 1.5.2: after the 1.5.2 one wrote, the 1.5.1 one says sync is paused because another computer has a newer Controller Tweaks, and writes nothing.
-3. Export on 1.5.1, import on 1.5.2: the rings go to this character, the touch buttons to this controller's profile.
+3. Export on 1.5.1, import on 1.5.2: the rings go to this character, the touch buttons to this character's profile.
 
 ## Q. 1.5.4
 
@@ -565,6 +554,57 @@ Sync on, on both computers, `/fct debug` on.
 1. **Other computer.** Play on one computer and change something (a binding), then log out. Log in on the other: chat says "Synced from <computer> …" only, with no "The sync macros were missing or damaged" line.
 2. **Same computer.** Log out and in again on that computer: neither line.
 3. **Debug.** `/fct debug` lists one `sync: read …` line per read (found, none, corrupt or newer, and whether the macro list was loaded); a read before the list loaded says "reads again".
+
+### R13. Forms and stances
+
+`/fct debug` on. A Druid (Cat and Bear Form), a Rogue (Stealth) or a Warrior (stances), with a routed spell or ring on a face cell of the form's layer.
+
+1. **In form.** Shift, then press the cell: the form's spell fires, and you stay in form. Right after shifting, and on page 2 and 3 too.
+2. **Out of form.** Your normal bar's spell or ring fires.
+3. `/fct status` shows a form line that matches the form you're in.
+4. Throughout: no Lua error and no "blocked" chat line.
+
+### R14. A fight pulled by a ring cast
+
+`/fct debug` on. The **Left = bars, Right = targeting** preset, a Hold ring and a Toggle ring on cells, and a healer binding if you have one.
+
+1. **Pull from the ring.** Cast from the Hold ring at a mob so the cast pulls it. For the whole fight, L1 / L2 bring up the bars and R1 / R2 target, and the crossbar glyphs match. `/fct status` in the fight says remap ours.
+2. **Toggle ring open at the pull.** Leave the Toggle ring open and get pulled: it closes, and the layout holds as in step 1.
+3. **Healer ring aiming at the pull.** The same: the ring closes, the layout holds.
+4. **Moved modifier held at the end.** Hold L1 (your bar modifier) as the last mob dies. The bar stays up while you hold it, and goes away when you let go. `/dump GetCVar("GamePadStickAxisButtons")` says 0 a moment after.
+5. **Two rings.** Hold one ring's button, press another ring's button, then let go of the first: nothing fires, and the second ring stays open until its own button's release.
+6. **A window takes the pad.** Open a Hold ring, then open the bags or the map with its key: the ring closes, and Cross and Circle work in the window.
+7. **Our window at the pull.** With the Controller Tweaks window open, get pulled: it closes with no "blocked" line, and no crossbar slot or macro changes.
+8. **Reload in a fight.** `/reload` in combat, then `/fct status`: it says remap ours, and the glyphs are your layout's.
+9. **Keyboard play.** Turn the Gamepad UI off (a ring still on a cell) and fight: `GamePadStickAxisButtons` never changes.
+10. **Paddles** (DualSense Edge or Xbox Elite only). Give a paddle the left bar modifier, then play the same character on a pad without paddles: L2 is the left bar modifier.
+
+### R15. Sync safety
+
+Two computers, A and B, both on this version, sync on. `/fct debug` on.
+
+1. **Newer change kept.** Change a binding on B, play a minute, log out. Log in on A, then on B again: B still has the change.
+2. **Deleted profile.** On A, Settings → New profile, then sync to B (log in on B). Delete it on A. Log in on B: the profile is gone there too, and it doesn't come back on either computer after two more logins.
+3. **Fresh character.** Sync off on B. Play an alt there that A has set up (its own profiles). Turn sync on: the alt gets A's profiles, not an empty Default.
+4. **Later.** On a third setup, or after clearing sync on one computer, the first-sync question shows **Later**. Pick it: the question doesn't come back this session (not after a fight or a loading screen), and it asks again after the next login. Turn sync off while it waits: the question is gone.
+5. **Readout.** Settings → Sync says "Uses n of 20 sync macros".
+6. **With 1.5.4.** One computer on 1.5.4, the other on this version: the 1.5.4 one says sync is paused (a newer Controller Tweaks) and writes nothing. Update it: it syncs.
+
+### R16. Keyboard chat
+
+The on-screen keyboard in a chat box.
+
+1. **Old whisper.** Type `/w <name> `, erase the line (Shift + erase), close. Open chat on party and type a line: it goes to party.
+2. **Mid-line suggestion.** Type "see you later and more", move the cursor back after "later", take a line suggestion: the words after the cursor stay. Take a word suggestion before a space: one space, not two.
+3. **Accents.** In a box with "über", a word suggestion on it replaces the whole word.
+4. **First flick.** Close the keyboard with the right stick pushed, open it again, flick once: a letter types.
+
+### R17. Small fixes
+
+1. **Our macro on a keyboard bar.** Drag a Controller Tweaks game action (an `FCT:` macro) onto a keyboard action bar, `/reload` twice: it's still there.
+2. **Peek map in combat.** In a fight, press the Peek map cell: the map opens; press again: it closes. Letting go does nothing in a fight. Out of combat, hold-to-peek works as before.
+3. **Undo.** Clear a cell on page 1, flip to page 2, More → Undo: the action comes back on page 1, and page 2 is unchanged. Clear a cell, switch profile: Undo isn't offered.
+4. **Potions and food.** With no Best potion or Eat & drink bound, nothing changes. Bind one and press it: it uses your best one.
 
 ## Reporting results
 

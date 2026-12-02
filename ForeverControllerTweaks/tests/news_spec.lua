@@ -38,6 +38,7 @@ for _, dev in ipairs({ "@project-version@", "1.4.0-3-gabc1234", "", "1.4", "1.4.
 	check(parse(dev) == nil and cmp(dev, "1.4.0") == nil and cmp("1.4.0", dev) == nil, "dev build: " .. dev)
 end
 check(parse(nil) == nil and parse("1.4.0-rc.0").pre[1] == "rc" and parse("1.4.0-rc.0").pre[2] == 0, "parse: nil, pre-release identifiers")
+check(cmp("1.5.5-beta.5", "1.5.5-rc.1-beta") == -1 and cmp("1.5.5-rc.1-beta", "1.5.5") == -1 and cmp("1.5.5-rc.1-beta", "1.5.5-rc.2-beta") == -1, "a hyphen inside a pre-release: beta < rc.1-beta < rc.2-beta < release")
 
 -- The notes: newer than seen, not newer than running, newest first, at most 5, then the older line.
 local list = {}

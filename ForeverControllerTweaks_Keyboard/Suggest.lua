@@ -698,7 +698,7 @@ end
 -- The box after a row is taken: the new text and byte cursor. A row puts in its own words; only a switch row puts in
 -- a command, a channel switch, ahead of what is typed.
 -- A word replaces the word under the cursor; a next word goes in at the cursor with a space after it ("?" closes
--- up to the word before); a line replaces the text, or only the sentence it continues when that isn't the first; a
+-- up to the word before); a line replaces the text up to the cursor, or only the sentence it continues when that isn't the first; a
 -- phrase does the same in an empty box and otherwise goes in at the cursor; a hint changes nothing.
 function S.Apply(item, text, cur)
 	local mode, value, start = item.mode, item.text, item.start or 1
@@ -716,7 +716,8 @@ function S.Apply(item, text, cur)
 	if mode == "word" then
 		local _, first, last = K.WordAt(text, cur)
 		if not first then return text, cur end
-		return text:sub(1, first - 1) .. value .. " " .. text:sub(last + 1), first + #value
+		local after = text:sub(last + 1)
+		return text:sub(1, first - 1) .. value .. (after:match("^%s") and "" or " ") .. after, first + #value
 	end
 	local gap = cur > 0 and not text:sub(cur, cur):match("%s") and " " or ""
 	if mode == "next" and value:match("^%p$") then
@@ -726,7 +727,7 @@ function S.Apply(item, text, cur)
 	if mode == "next" then return K.Insert(text, cur, gap .. value .. " ") end
 	if mode ~= "line" and not text:match("^%s*$") then return K.Insert(text, cur, gap .. value) end
 	local line = start > 1 and text:sub(1, start - 1) .. value or value
-	return line, #line
+	return line .. (mode == "line" and text:sub(cur + 1) or ""), #line
 end
 
 -- A taken row is reinforced; the phrases shown with it and passed over count as ignored.

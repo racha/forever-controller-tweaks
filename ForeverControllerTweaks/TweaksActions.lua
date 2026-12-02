@@ -81,6 +81,11 @@ map:SetScript("PreClick", function(self, button, down)
 	if down then self:SetAttribute("typerelease", not mapOpen() and "click" or nil) end
 end)
 
+-- In combat the press only toggles and the release does nothing. A peek would need the map's shown state at the
+-- press, and no secure snippet can read it: the map isn't a protected frame, so its handle is refused in combat.
+ns.On("FCT_COMBAT_START", function() map:SetAttribute("typerelease", nil) end)
+ns.On("PLAYER_REGEN_ENABLED", function() map:SetAttribute("typerelease", "click") end)
+
 local function aimMap()
 	if InCombatLockdown() or map:GetAttribute("clickbutton") then return end
 	for _, name in ipairs(MAP_BUTTONS) do
@@ -176,7 +181,10 @@ local items = {
 Tweaks.ItemButtons = items
 local NONE = { heal = T.NO_HEAL, mana = T.NO_MANA, grenade = T.NO_GRENADE }
 for kind, button in pairs(items) do
-	button:SetScript("PreClick", function(self, _, down) if not down and (self.text or "") == "" and not InCombatLockdown() then ns.log(NONE[kind]) end end)
+	button:SetScript("PreClick", function(self, _, down)
+		Gear.ScanSkipped()
+		if not down and (self.text or "") == "" and not InCombatLockdown() then ns.log(NONE[kind]) end
+	end)
 end
 
 function Tweaks.RefreshItems(best)

@@ -106,6 +106,18 @@ assert(key == "PADLSHOULDER" and phys == "L1")
 assert(Layout.SourceOf("PAD1", outputs) == "PAD1")
 assert(Layout.SourceOf("PADPADDLE1", Layout.Outputs(edge.raw, paddle, false)) == nil)
 
+-- Roles are the profile's: P1 given leftmod on a DualSense Edge, then the same character on a pad without paddles. The
+-- role goes back to its native holder (L2), else nothing would output PADLTRIGGER; the shoulders keep theirs.
+local onPaddle = assert(Layout.AssignRole({}, "P1", "leftmod", false))
+assert(onPaddle.P1 == "leftmod" and onPaddle.L2 == nil)
+local fallback = Layout.Outputs(dualsense.raw, onPaddle, false)
+assert(fallback.L2 == "PADLTRIGGER" and fallback.L1 == "PADLSHOULDER" and Layout.SourceOf("PADLTRIGGER", fallback) == "PADLTRIGGER")
+assert(Layout.Effective(onPaddle, false, dualsense.raw).L2 == "leftmod" and Layout.Effective(onPaddle, false, dualsense.raw).P1 == nil)
+assert(Layout.Outputs(edge.raw, onPaddle, false).P1 == "PADLTRIGGER", "on the Edge the paddle keeps it")
+-- Native holder busy (L2 took friendly): the first free shoulder with a source takes it.
+local busy = { P1 = "leftmod", L2 = "friendly", R1 = "hostile", R2 = "rightmod" }
+assert(Layout.Effective(busy, false, dualsense.raw).L1 == "leftmod")
+
 -- Merge keeps a foreign config's other entries and replaces the ones we own.
 local foreign = { comment = "Other", rawButtonMappings = { { rawIndex = 9, button = "PAD1" }, { rawIndex = 3, button = "PAD4" } }, axisConfigs = {} }
 local merged = Layout.Merge(foreign, Layout.BuildConfig(dualsense, Layout.PRESETS.split, false))

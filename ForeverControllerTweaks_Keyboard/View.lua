@@ -53,9 +53,10 @@ local repeatAction, repeatAt, statusUntil, statusText, lastInput = nil, 0, 0, T.
 local mirror, mode = false, "right"
 -- draft, draftAt: a chat box's line and its byte cursor, kept here; lineChannel: the channel a switch typed in it
 -- picked (nil: the box's own); drafts: what a closed chat box had. sender: the secure button Send runs a chat line
--- through; loaded: the line on it for this press, clicked once it ran.
+-- through; loaded: the line on it for this press, clicked once it ran; pending: { message, box, snapshot } of that line,
+-- learned and cleared only once the button ran it.
 local draft, draftAt, lineChannel, drafts = "", 0, nil, setmetatable({}, { __mode = "k" })
-local sender, loaded, clicked = nil, nil, false
+local sender, loaded, clicked, pending = nil, nil, false, nil
 
 -- The saved settings, repaired (K.Settings) once per table: on FCT_READY, and again only if the table is replaced.
 local repaired
@@ -81,10 +82,10 @@ local function channelNow() return lineChannel or { kind = plain(box:GetAttribut
 local function snapshot() return K.Context.Snapshot(box, chat() and lineChannel or nil) end
 
 -- The chat line changes the way the chat box's text would: a complete channel switch at its start becomes the line's
--- channel and leaves the rest (K.TakeSwitch).
+-- channel and leaves the rest (K.TakeSwitch). An emptied line drops its switch: the next line goes to the box's own.
 local function setDraft(text, cur)
 	local channel, rest = K.TakeSwitch(text)
-	if channel then lineChannel, cur, text = channel, math.max(0, (cur or #text) - (#text - #rest)), rest end
+	if channel then lineChannel, cur, text = channel, math.max(0, (cur or #text) - (#text - #rest)), rest elseif text == "" then lineChannel = nil end
 	draft, draftAt = text, cur or #text
 end
 
@@ -325,7 +326,9 @@ local function build()
 	-- It runs on the press (useOnKeyDown); the binding comes off with the release, so no half of the press goes elsewhere.
 	sender:SetScript("PostClick", function(_, _, down)
 		if not loaded then return end
-		if down then clicked = true else V.Disarm(true) end
+		if not down then return V.Disarm(true) end
+		clicked = true
+		V.Sent()
 	end)
 
 	frame:SetScript("OnShow", function()
@@ -745,7 +748,7 @@ function V.Disarm(ran)
 	if ran then clicked = true end
 	if not loaded or InCombatLockdown() then return end
 	if not clicked then ns.log(T.NOT_SENT) end
-	loaded = nil
+	loaded, pending = nil, nil
 	ClearOverrideBindings(sender)
 	sender:SetAttribute("macrotext", nil)
 end
@@ -759,6 +762,23 @@ local WHY = { command = T.SLASH, channel = T.NO_CHANNEL, long = T.LONG }
 -- Send in a chat box: the field's line (K.ChatLine) out through our button, or in combat the chat API. Then the field
 -- empties and the keyboard closes; the chat box keeps the focus, open and empty, until B. An empty line is Close. A
 -- line that can't go stays, and the keyboard stays open with the note.
+-- A line that went out: learned, and the line it was in emptied (also the one a closed box keeps).
+local function learnSent(message, from, ctx)
+	K.Learn(settings.dictionary, message)
+	K.Suggest.Sent(settings, message, ctx)
+	drafts[from] = nil
+	if box == from then draft, draftAt, lineChannel = "", 0, nil end
+end
+
+-- Our button ran the loaded line: only now is it learned and emptied, so a press that never reached the button
+-- leaves the line in the field (V.Disarm says so in chat).
+function V.Sent()
+	if not pending then return end
+	local message, from, ctx = unpack(pending)
+	pending = nil
+	learnSent(message, from, ctx)
+end
+
 local function sendChat(key)
 	local line, message, dest = K.ChatLine(draft, channelNow())
 	if not line then
@@ -769,21 +789,20 @@ local function sendChat(key)
 	if combat then
 		local api = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
 		local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+		-- The API call returning is all we learn of it: a send it ran counts as sent.
 		if locked or not (api and dest and COMBAT_SEND[dest.kind]) or not pcall(api, message, dest.kind, nil, dest.target) then return note(T.COMBAT) end
-	elseif shiftHeld or symbolsHeld or IsModifierKeyDown and IsModifierKeyDown() then
-		return note(T.MODIFIER)
-	elseif not arm(key, line) then
+		learnSent(message, box, snapshot())
+		sent = box
+		return V.Hide()
+	end
+	if shiftHeld or symbolsHeld or IsModifierKeyDown and IsModifierKeyDown() then return note(T.MODIFIER) end
+	if not arm(key, line) then
 		V.Disarm(true)
 		return note(T.BOUND)
-	else
-		passing = true
-		frame:SetPropagateKeyboardInput(true)
 	end
-	K.Learn(settings.dictionary, message)
-	K.Suggest.Sent(settings, message, snapshot())
-	draft, draftAt, lineChannel, sent = "", 0, nil, box
 	-- Out of combat the frame stays up for this press (it goes on to the button); the next Observe closes it.
-	if combat then V.Hide() end
+	pending, sent, passing = { message, box, snapshot() }, box, true
+	frame:SetPropagateKeyboardInput(true)
 end
 
 -- Send: a chat box's line goes out (sendChat); other boxes keep their text and nothing of theirs runs. Then the
@@ -920,7 +939,29 @@ local function channelOf()
 	return tostring(channel.kind) .. "\0" .. tostring(channel.target) .. "\0" .. tostring(channel.id)
 end
 
+-- What the list depends on, as read last frame: the text, the cursor (characters, as the box gives it), the context's
+-- rev and the channel's parts. Strings are compared by reference in Lua, so reading them costs no scan or new string.
+local seenText, seenAt, seenRev, seenKind, seenTarget, seenId
+
+local function unchanged()
+	local text, at, kind, target, id
+	if chat() then
+		text, at = draft, draftAt
+		if lineChannel then
+			kind, target, id = lineChannel.kind, lineChannel.target, lineChannel.id
+		else
+			kind, target, id = plain(box:GetAttribute("chatType")), plain(box:GetAttribute("tellTarget")), plain(box:GetAttribute("channelTarget"))
+		end
+	else
+		text, at = plain(box:GetText()), box.GetUTF8CursorPosition and box:GetUTF8CursorPosition() or -1
+	end
+	local rev = K.Context.rev
+	if text == seenText and at == seenAt and rev == seenRev and kind == seenKind and target == seenTarget and id == seenId then return true end
+	seenText, seenAt, seenRev, seenKind, seenTarget, seenId = text, at, rev, kind, target, id
+end
+
 function refreshSuggestions()
+	if unchanged() then return end
 	local text, cur = boxText()
 	local keyNow, rev = text .. "\0" .. cur, K.Context.rev .. "\0" .. channelOf()
 	if keyNow == searchKey and rev == searchRev then return end
@@ -960,8 +1001,8 @@ end
 function V.Hide()
 	takeBack()
 	V.Disarm()
-	if box and chat() then drafts[box] = (draft ~= "" or lineChannel) and { draft, lineChannel } or nil end
-	box, boxRect, chatRect = nil, nil, nil
+	if box and chat() then drafts[box] = draft ~= "" and { draft, lineChannel } or nil end
+	box, boxRect, chatRect, armed = nil, nil, nil, true
 	if tipRow then UI.HideTooltip(tipRow) end
 	tipRow = nil
 	if frame and frame:IsShown() then
@@ -1019,7 +1060,7 @@ end
 local function open(edit)
 	local was = box
 	box, boxRect = edit, rectOf(edit)
-	set, keyFocus, searchKey, rowFocus, head, suggestions, scroll = nil, nil, nil, nil, WORDS, {}, 0
+	set, keyFocus, searchKey, rowFocus, head, suggestions, scroll, armed, seenAt = nil, nil, nil, nil, WORDS, {}, 0, true, nil
 	local kept = chat() and drafts[edit] or {}
 	draft, lineChannel = kept[1] or "", kept[2]
 	draftAt = #draft

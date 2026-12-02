@@ -16,9 +16,11 @@
 -- "#FCT1 <part>/<total> <gen> <data>" of at most 255 letters. A "#" line is a metacommand: pressed, the macro does
 -- nothing. Entries go slim (their id and flags; name and icon come back from the catalog).
 -- State, this machine only: ns.db.sync = { on (nil = on, false = off here), id, base, stamps, marks, last, wrote,
--- backup, paused, need, pads }. base[key] is the section as this machine and the macros last agreed on it.
+-- backup, paused, need, pads, extra (tweaks and keyboard keys a newer build sent that this one doesn't know) }.
+-- base[key] is the section as this machine and the macros last agreed on it.
 -- Merge per section at login (design 4): R absent: keep L; L absent or empty and never synced: take R; equal: agree;
--- L == base: take R; R == base: keep L; both changed: the newer stamp wins (a tie keeps L); p: takes the union
+-- L a fresh Default and never synced: take R; L == base: take R unless this machine stamped the key later (keep L and
+-- write it again); R == base: keep L; both changed: the newer stamp wins (a tie keeps L); p: takes the union
 -- of both (it goes out again when it differs from R) and never ask. A first sync on a machine
 -- with its own bindings or rings asks once (Sync.Choice, the panel's dialog). Replaced sections go to backup (Undo).
 -- Writes and applies run out of combat with the pad free (ns.whenPadFree), never while a ring is open, a slot write
@@ -38,6 +40,7 @@ local L = {
 	SYNC_BOTH = "%s changed on both computers: kept the newer one from %s (%s). Settings → Undo last sync brings yours back.",
 	SYNC_REWROTE = "The sync macros were missing or damaged: written again from this computer.",
 	SYNC_LINE_FULL = "Sync is waiting: free %d account macros (Esc → Macros).",
+	SYNC_LINE_REFUSED = "Sync is waiting: the game didn't make a sync macro. Sync now tries again.",
 	SYNC_LINE_NEWER = "Sync is paused: another computer has a newer Controller Tweaks. Update the addon here.",
 	SYNC_LINE_BIG = "Too much to sync (over %d macros). Export still works.",
 	SYNC_LINE_OFF = "Sync is off on this computer.",
@@ -125,6 +128,13 @@ end
 -- per-controller picks (each character carries its own profiles in cp:).
 local function dropped(key) return nameKeyed(key) or key == "map" or key:find("^prof:") ~= nil end
 Sync.Dropped = dropped
+-- b:<GUID>:<id> or tb:<GUID>:<id>: the character and the profile id, else nil.
+local function profileKey(key) return key:match("^t?b:(.+):([^:]+)$") end
+-- True when the character has profiles and id isn't one of them: a deleted profile's bindings never go out.
+local function gone(char, id)
+	local profiles = type(char) == "table" and type(char.profiles) == "table" and char.profiles
+	return not not (profiles and next(profiles) and not profiles[id])
+end
 local function finite(value) return type(value) == "number" and value - value == 0 end
 local function trimmed(body) return type(body) == "string" and (body:gsub("%s+$", "")) or nil end
 
@@ -328,6 +338,13 @@ local function touchHasEntries(touch)
 	return false
 end
 
+-- A copy of a settings table with the keys this build doesn't know (kept in ns.db.sync.extra) back in.
+local function withExtra(data, extra)
+	local out = copy(data)
+	for key, value in pairs(type(extra) == "table" and extra or NONE) do if out[key] == nil then out[key] = copy(value) end end
+	return out
+end
+
 -- Every section of db: key -> plain data (slim). base: a bindings section that was synced once stays in, empty, so
 -- clearing every button goes out too.
 function Sync.Sections(db, base)
@@ -338,9 +355,10 @@ function Sync.Sections(db, base)
 		out.options.debug = nil
 		out.options.ringMarker = db.ringMarker ~= false
 	end
-	if type(db.tweaks) == "table" then out.tweaks = copy(db.tweaks) end
+	local extra = type(db.sync) == "table" and type(db.sync.extra) == "table" and db.sync.extra or NONE
+	if type(db.tweaks) == "table" then out.tweaks = withExtra(db.tweaks, extra.tweaks) end
 	if type(db.keyboard) == "table" then
-		out.keyboard = copy(db.keyboard)
+		out.keyboard = withExtra(db.keyboard, extra.keyboard)
 		for key in pairs(LOCAL_KEYBOARD) do out.keyboard[key] = nil end
 	end
 	if db.onboarded ~= nil or db.declined ~= nil then out.setup = { onboarded = copy(db.onboarded), declined = copy(db.declined) } end
@@ -355,16 +373,23 @@ function Sync.Sections(db, base)
 		end
 		for pad, rows in pairs(type(char) == "table" and type(char.cells) == "table" and char.cells or NONE) do
 			local key = "b:" .. name .. ":" .. pad
-			if hasEntries(rows) or base[key] then out[key] = slimGrid(rows) end
+			if not gone(char, pad) and (hasEntries(rows) or base[key]) then out[key] = slimGrid(rows) end
 		end
 		if type(char) == "table" and type(char.touch) == "table" then out["t:" .. name] = slimTouch(char.touch) end
 		for id, sides in pairs(type(char) == "table" and type(char.touchBars) == "table" and char.touchBars or NONE) do
 			local key = "tb:" .. name .. ":" .. id
 			local data = { bars = slimSides(sides) }
-			if touchHasEntries(data) or base[key] then out[key] = data end
+			if not gone(char, id) and (touchHasEntries(data) or base[key]) then out[key] = data end
 		end
 		if type(char) == "table" and (type(char.rings) == "table" or base["r:" .. name]) then out["r:" .. name] = slimRings(type(char.rings) == "table" and char.rings or NONE) end
 		if type(char) == "table" and type(char.placed) == "table" and (next(char.placed) or base["p:" .. name]) then out["p:" .. name] = copy(char.placed) end
+	end
+	-- A synced bindings or touch section whose profile was deleted goes out as a tombstone (false), so the other
+	-- computers drop it too. False, not empty: 1.5.5-beta.5 skips a section it can't read, where an empty one would
+	-- make it adopt the profile again.
+	for key in pairs(base) do
+		local name, id = profileKey(key)
+		if name and isGuid(name) and gone(type(db.chars) == "table" and db.chars[name], id) then out[key] = false end
 	end
 	return out
 end
@@ -559,8 +584,15 @@ function Sync.Merge(localS, remote, base, stamps, first, own)
 			plan.take[key] = R.d
 		elseif ls == rs then
 			plan.agree[key] = rs
-		elseif B ~= nil and ls == B then
+		-- A Default made here while sync was off (or before the login read) is no setting of the player's: the other
+		-- computer's copy wins, in any sync.
+		elseif B == nil and freshDefault(key, L) then
 			plan.take[key] = R.d
+		-- A stale copy (written from a macro list that lagged behind) never reverts a newer change made here.
+		elseif B ~= nil and ls == B and (R.t or 0) >= (stamps[key] or 0) then
+			plan.take[key] = R.d
+		elseif B ~= nil and ls == B then
+			plan.keep[key] = true
 		elseif B ~= nil and rs == B then
 			plan.keep[key] = true
 		elseif first and own then
@@ -660,9 +692,26 @@ local function putOptions(db, data)
 	db.options = options
 end
 
+-- The synced table over this machine's, so a key an older build left out keeps this machine's value.
+local function over(old, data)
+	local out = copy(type(old) == "table" and old or NONE)
+	for key, value in pairs(type(data) == "table" and data or NONE) do out[key] = copy(value) end
+	return out
+end
+
+-- Keys of data the repair dropped (a newer build's settings) stay in ns.db.sync.extra and go out with every write: an
+-- older build never takes a setting away from a newer one.
+local function keepUnknown(db, kind, data, repaired)
+	local unknown = {}
+	for key, value in pairs(type(data) == "table" and data or NONE) do if repaired[key] == nil then unknown[key] = copy(value) end end
+	if type(db.sync) ~= "table" then return end
+	db.sync.extra = type(db.sync.extra) == "table" and db.sync.extra or {}
+	db.sync.extra[kind] = next(unknown) and unknown or nil
+end
+
 local function putTweaks(db, data)
 	local T = ns.Tweaks
-	local saved = type(data) == "table" and copy(data) or {}
+	local saved = over(db.tweaks, data)
 	if not T then
 		db.tweaks = saved
 		return
@@ -670,6 +719,7 @@ local function putTweaks(db, data)
 	db.tweaks = T.Repair(saved)
 	db.tweaks.rumbleGroups = T.RepairRumbleGroups(saved.rumbleGroups)
 	db.tweaks.rumbleStrength = T.MigrateRumbleStrength(saved.rumbleStrength)
+	keepUnknown(db, "tweaks", data, db.tweaks)
 end
 
 -- A character's rings (r:<GUID>).
@@ -702,9 +752,10 @@ end
 
 local function putKeyboard(db, data)
 	local old = type(db.keyboard) == "table" and db.keyboard or {}
-	local new = type(data) == "table" and copy(data) or {}
+	local new = over(old, data)
 	for key in pairs(LOCAL_KEYBOARD) do new[key] = old[key] end
 	db.keyboard = ns.Keyboard and ns.Keyboard.Settings and ns.Keyboard.Settings(new) or new
+	keepUnknown(db, "keyboard", data, db.keyboard)
 end
 
 local function putDevice(db, pad, data)
@@ -813,31 +864,53 @@ end
 -- rings repair checks bindings against the new lists before the bindings that came with them are put), then
 -- every module applies again. "device": the one FCT_LAYOUT_CHANGED reason every module re-applies on (Rings re-applies
 -- only on a controller change).
+-- Then a character's profiles (cp:) before its bindings and touch buttons, which may need the profile; sorted, so the
+-- order never depends on pairs.
+local PUT_RANK = { r = 1, cp = 2 }
+local function putOrder(a, b)
+	local ra, rb = PUT_RANK[a:match("^(%a+):")] or 3, PUT_RANK[b:match("^(%a+):")] or 3
+	if ra ~= rb then return ra < rb end
+	return a < b
+end
+
+-- The world entry's time: Tweaks' login zoom runs 1 s after it with the value the login sync put.
+local entered, LOGIN_ZOOM = nil, 1
+
 local function putAll(sections)
 	local db = ns.db
-	local function ringKey(key) return key:find("^r:") ~= nil end
+	local zoom = type(db.tweaks) == "table" and db.tweaks.cameraZoom
+	local keys = {}
+	for key in pairs(sections) do keys[#keys + 1] = key end
+	table.sort(keys, putOrder)
 	local rings = false
-	for key, data in pairs(sections) do
-		if ringKey(key) then
-			put(db, key, data or nil, catalogIndex())
+	for _, key in ipairs(keys) do
+		if key:find("^r:") then
+			put(db, key, sections[key] or nil, catalogIndex())
 			rings = true
 		end
 	end
 	if rings then ns.Fire("FCT_RINGS_CHANGED") end
 	local index = catalogIndex()
-	for key, data in pairs(sections) do
-		if not ringKey(key) then put(db, key, data or nil, index) end
+	for _, key in ipairs(keys) do
+		if not key:find("^r:") then put(db, key, sections[key] or nil, index) end
 	end
-	if ns.Tweaks then
-		if ns.Tweaks.Refresh then ns.Tweaks.Refresh() end
-		if ns.Tweaks.Light then ns.Tweaks.Light() end
+	local T = ns.Tweaks
+	if T then
+		if T.Refresh then T.Refresh() end
+		if T.Light then T.Light() end
+		-- The camera moves now, as when the player sets it here. Before the login zoom, that one moves it: two moves at
+		-- once would add up. ponytail: a fight at login delays both and they may still overlap; the camera then sits
+		-- past the setting until the next zoom.
+		local to = type(db.tweaks) == "table" and db.tweaks.cameraZoom
+		local late = entered and GetTime() - entered >= LOGIN_ZOOM
+		if T.ZoomTo and late and to ~= nil and to ~= zoom then T.ZoomTo(to) end
 	end
 	local view = ns.Keyboard and ns.Keyboard.View
 	if view and view.Wake then view.Wake() end
 	ns.Fire("FCT_LAYOUT_CHANGED", "device")
 	ns.Fire("FCT_RING_MARKS")
 end
-Sync.PutAll = putAll
+Sync.PutAll, Sync.PutOrder = putAll, putOrder
 
 ---------------------------------------------------------------------------------------------------------------------
 -- State
@@ -905,6 +978,16 @@ function Sync.Repair(db, fix)
 		fix("sync.paused")
 	end
 	if s.need ~= nil and not finite(s.need) then s.need = nil end
+	if s.extra ~= nil and type(s.extra) ~= "table" then
+		s.extra = nil
+		fix("sync.extra")
+	end
+	for kind, keys in pairs(s.extra or NONE) do
+		if type(keys) ~= "table" then
+			s.extra[kind] = nil
+			fix("sync.extra." .. tostring(kind))
+		end
+	end
 	-- 1.5.3's account profile sections: the base of a section that is never written again.
 	for _, field in ipairs({ "base", "stamps", "marks" }) do
 		for key in pairs(s[field]) do if key == "map" or key:find("^prof:") then s[field][key] = nil end end
@@ -1060,10 +1143,18 @@ function Sync.ReadRemote()
 	payload.at = finite(payload.at) and payload.at or 0
 	local sections = {}
 	for key, item in pairs(payload.s) do
-		if type(key) == "string" and type(item) == "table" and not dropped(key) and validRow(kindOf(key), item.d) then sections[key] = { t = finite(item.t) and item.t or 0, d = item.d } end
+		local tombstone = type(key) == "string" and item.d == false and profileKey(key)
+		if type(key) == "string" and type(item) == "table" and not dropped(key) and (tombstone or validRow(kindOf(key), item.d)) then sections[key] = { t = finite(item.t) and item.t or 0, d = item.d } end
+	end
+	-- Bindings or touch buttons of a profile the set's cp: no longer has (an older build keeps them after a delete): a
+	-- tombstone too.
+	for key, item in pairs(sections) do
+		local name, id = profileKey(key)
+		local set = name and sections["cp:" .. name]
+		if set and type(set.d.profiles) == "table" and not set.d.profiles[id] then item.d = false end
 	end
 	-- A format 4 set's paged cells, as this machine stores them: the merge compares like with like.
-	for key, item in pairs(sections) do if bindingsKey(key) then ns.Cells.ExpandPages(item.d) end end
+	for key, item in pairs(sections) do if bindingsKey(key) and item.d then ns.Cells.ExpandPages(item.d) end end
 	payload.s = sections
 	return payload, best.total
 end
@@ -1081,7 +1172,8 @@ local function findOurs(name)
 end
 
 -- Writes bodies as FCT:Sync 1..n (numbers the player's macros hold are skipped). New ones are made first, so a refused
--- create leaves the last complete set as it was. Returns true, or false and how many more free slots it needs.
+-- create leaves the last complete set as it was. Returns true; false and how many more free slots it needs (none: the
+-- game refused a create with room to spare); or nil when the game refused an edit.
 local writeBodies = guarded(function(bodies)
 	local ours, taken = syncMacros()
 	local names, n = {}, 0
@@ -1099,12 +1191,12 @@ local writeBodies = guarded(function(bodies)
 	for i, name in ipairs(names) do
 		if not have[name] then
 			local ok, index = pcall(CreateMacro, name, ICON, bodies[i], false)
-			if not (ok and index) then return false, 0 end
+			if not (ok and index) then return false end
 		end
 	end
 	for i, name in ipairs(names) do
 		local index = findOurs(name)
-		if index and trimmed(call(GetMacroBody, index)) ~= bodies[i] then EditMacro(index, nil, nil, bodies[i]) end
+		if index and trimmed(call(GetMacroBody, index)) ~= bodies[i] and not pcall(EditMacro, index, nil, nil, bodies[i]) then return nil end
 	end
 	-- Indexes shift with each delete: the list is read again. Ours past the set go, and a second copy of a name.
 	local keep = {}
@@ -1187,7 +1279,7 @@ local function busy() return InCombatLockdown() or ringOpen() or macroFrameShown
 local function pause(why, need)
 	local s = state()
 	s.paused, s.need = why, need
-	if why == "full" then tell("full", L.SYNC_LINE_FULL:format(need or 1)) end
+	if why == "full" then tell("full", need and L.SYNC_LINE_FULL:format(need) or L.SYNC_LINE_REFUSED) end
 	if why == "newer" then tell("newer", L.SYNC_LINE_NEWER) end
 	if why == "big" then tell("big", L.SYNC_LINE_BIG:format(MAX_PARTS)) end
 	changed()
@@ -1240,6 +1332,11 @@ local function write()
 	local bodies = Sync.Bodies(text, at)
 	if #bodies > MAX_PARTS then return pause("big") end
 	local ok, need = writeBodies(bodies)
+	-- A refused edit leaves a mixed set: this machine's copy goes out again with the next check (no retry loop).
+	if ok == nil then
+		rewrite = true
+		return changed()
+	end
 	if not ok then return pause("full", need) end
 
 	lastWrite = GetTime()
@@ -1381,13 +1478,16 @@ end
 
 -- useSynced: the other computer's copy of every conflicting section; else this one's, written out.
 function Sync.Choose(useSynced)
-	if not choice then return end
+	local s = state()
+	if not choice or s.on == false then return end
 	local plan, remote, kept = choice.plan, choice.remote, {}
 	for _, key in ipairs(plan.conflicts) do
 		if useSynced then plan.take[key] = remote.s[key].d else plan.keep[key], kept[key] = true, { d = remote.s[key].d } end
 	end
 	plan.conflicts = {}
 	ns.whenPadFree("sync-apply", function()
+		-- Sync went off (or the question was dropped) while the pad was busy: nothing is applied.
+		if s.on == false or not choice then return end
 		choice = nil
 		applyPlan(plan, remote, kept)
 		finish()
@@ -1397,7 +1497,8 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Status and the player's actions
 
--- What the window shows: { state, on, last, me, macros, top, free, max, need, chars, rings, backup }. state: "off",
+-- What the window shows: { state, on, last, me, macros, top, free, max, need, chars, rings, backup, limit (the most
+-- sync macros a set may use) }. state: "off",
 -- "unavailable", "choice", "newer", "full", "big", "corrupt", "pending", "ok".
 function Sync.Status()
 	local s = state()
@@ -1420,7 +1521,7 @@ function Sync.Status()
 	local status = s.on == false and "off" or not Sync.Available() and "unavailable" or choice and "choice" or s.paused or pending and "pending" or "ok"
 	local account = call(GetNumMacros) or 0
 	-- rewriting: a damaged set goes out again by itself (false: only on Sync now).
-	return { state = status, rewriting = writable, on = s.on ~= false, last = s.last, me = s.id, macros = #ours, top = top, free = MAX_ACCOUNT - account, max = MAX_ACCOUNT, need = s.need, chars = charCount, rings = rings, backup = s.backup, choice = Sync.Choice() }
+	return { state = status, rewriting = writable, on = s.on ~= false, last = s.last, me = s.id, macros = #ours, top = top, free = MAX_ACCOUNT - account, max = MAX_ACCOUNT, need = s.need, chars = charCount, rings = rings, backup = s.backup, choice = Sync.Choice(), limit = MAX_PARTS }
 end
 
 -- True while this machine is in step with the sync macros: on, the login read merged (or found none), no pause, no
@@ -1445,12 +1546,17 @@ function Sync.Now()
 	tryRead()
 end
 
--- On reads at once and merges (base kept: no first-sync question); off stops reading and writing here only.
+-- On reads at once and merges (base kept: no first-sync question); off stops reading and writing here only, and drops
+-- a first-sync question that waits (on asks it again).
 function Sync.SetOn(on)
 	local s = state()
 	if not s then return end
 	if on then s.on = nil else s.on = false end
 	checkToken = checkToken + 1
+	if not on and choice then
+		choice, phase = nil, "done"
+		settle()
+	end
 	changed()
 	if not on or phase == "idle" then return end
 	phase = "waiting"
@@ -1648,11 +1754,15 @@ ns.On("FCT_READY", function()
 		ns.debug("db repaired %s", what)
 	end)
 	if fixes > 0 then ns.log(fixes == 1 and L.SYNC_REPAIRED_ONE or L.SYNC_REPAIRED:format(fixes)) end
+	-- A newer build's setting that this build knows now (the addon was updated here): into the settings.
+	local extra = ns.db.sync.extra or NONE
+	if extra.tweaks then putTweaks(ns.db, extra.tweaks) end
+	if extra.keyboard then putKeyboard(ns.db, extra.keyboard) end
 end)
 
 ns.On("PLAYER_ENTERING_WORLD", function()
 	if phase ~= "idle" then return end
-	phase = "waiting"
+	entered, phase = GetTime(), "waiting"
 	if not Sync.Available() then tell("unavailable", L.SYNC_UNAVAILABLE) end
 	tryRead()
 	-- No UPDATE_MACROS after a /reload and no account macros: settled anyway, so the take-back runs this session. The

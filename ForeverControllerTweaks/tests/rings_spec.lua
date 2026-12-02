@@ -305,9 +305,10 @@ end
 for _, file in ipairs({ "Face.lua", "Actions.lua" }) do loadAddonFile(file) end
 -- Remap's hold, recorded: a held ring holds it from its open until its CVar is back.
 local holds = {}
--- Remap's combat apply, recorded with the writes before it: it must come after the combat start's CVar write.
+-- Remap's combat apply, recorded with the writes before it (it must come after the combat start's CVar write) and
+-- whether a ring still held Remap then.
 local applies = {}
-ns.Remap = { Hold = function(on, stillOpen) holds[#holds + 1] = { on, #W.writes, stillOpen } end, ApplyNow = function(reason) applies[#applies + 1] = { reason, #W.writes } end }
+ns.Remap = { Hold = function(on, stillOpen) holds[#holds + 1] = { on, #W.writes, stillOpen } end, ApplyNow = function(reason) applies[#applies + 1] = { reason, #W.writes, holds[#holds] and holds[#holds][1] } end }
 local function lastHold() local h = holds[#holds] return h and h[1], h and h[2], h and h[3] end
 ns.Fire("ADDON_LOADED", "ForeverControllerTweaks")
 -- Modules as the game loads them: their own addon name and private table; they read the core's namespace global.
@@ -466,7 +467,7 @@ check(ring.point[1] == "CENTER" and ring.point[2] == nil and ring.attrs["ps-laye
 secure(ring.RunAttribute, ring, "_close")
 native.GetRect = nil
 click(dpad, true)
-check(ring.shown and ring.point[1] == "CENTER" and ring.point[2] == nil and not ring.attrs["ps-at"], "compact: no rect to read, the middle")
+check(ring.shown and ring.point[1] == "CENTER" and ring.point[2] == nil, "compact: no rect to read, the middle")
 letGo()
 function native:GetRect() return 100, 50, 40, 40 end
 -- The router is found through the ref Face sets on the ring frame under its name (SecureHandlerSetFrameRef, the only
@@ -475,7 +476,7 @@ local dpadRef = ring.attrs["frameref-ForeverControllerTweaksDpadUp"]
 check(dpadRef == dpad and ring.attrs["ps-router" .. 1] and ring.attrs["ps-routern"] >= 4, "compact: the routers known by name, each with Face's ref on the ring frame")
 ring.attrs["frameref-ForeverControllerTweaksDpadUp"] = nil
 click(dpad, true)
-check(ring.shown and ring.point[1] == "CENTER" and ring.point[2] == nil and not ring.attrs["ps-at"] and ring.attrs["ps-layer"] == nil, "compact: no ref to the router, the middle")
+check(ring.shown and ring.point[1] == "CENTER" and ring.point[2] == nil and ring.attrs["ps-layer"] == nil, "compact: no ref to the router, the middle")
 letGo()
 SecureHandlerSetFrameRef(ring, "ForeverControllerTweaksDpadUp", dpad)
 click(dpad, true)
@@ -963,6 +964,113 @@ press("PAD2", true)
 nextFrame()
 check(W.cvars[AXIS] == "0" and lastHold() == false, "moved: then put back as before")
 ns.Remap.Outputs, IsKeyDown = nil, function() return false end
+
+do
+	-- A moved button still held as the ring closes: the restore waits for its release (a 0.1 s ticker), Remap held
+	-- meanwhile; combat starting cancels the wait and lets Remap go.
+	local tickers = {}
+	local newTicker = C_Timer.NewTicker
+	C_Timer.NewTicker = function(_, fn)
+		local t = { fn = fn }
+		function t:Cancel() self.cancelled = true end
+		tickers[#tickers + 1] = t
+		return t
+	end
+	local MOVED = function() return { L1 = "PADRTRIGGER", L2 = "PADLTRIGGER", R1 = "PADLSHOULDER" } end
+	W.cvars[AXIS], W.writes = "0", {}
+	open()
+	ns.Remap.Outputs, IsKeyDown = MOVED, function(k) return k == "PADRTRIGGER" end
+	press("PAD2", true)
+	nextFrame()
+	local _, _, stillWaiting = lastHold()
+	check(W.cvars[AXIS] == "1" and #W.writes == 1 and lastHold() == true and #tickers == 1 and stillWaiting(), "moved at the close: the keys stay on, Remap held, the restore waits")
+	tickers[1].fn()
+	check(W.cvars[AXIS] == "1" and not tickers[1].cancelled, "moved still held: still waiting")
+	IsKeyDown = function() return false end
+	tickers[1].fn()
+	check(W.cvars[AXIS] == "0" and #W.writes == 2 and tickers[1].cancelled and lastHold() == false, "released: put back, then Remap let go")
+	open()
+	IsKeyDown = function(k) return k == "PADRTRIGGER" end
+	press("PAD2", true)
+	nextFrame()
+	ns.Fire("PLAYER_REGEN_DISABLED")
+	W.combat = true
+	check(tickers[2].cancelled and W.cvars[AXIS] == "1" and lastHold() == false and applies[#applies][3] == false, "combat start: the wait cancelled, the keys on for the fight, Remap let go before the apply")
+	W.combat = false
+	IsKeyDown = function() return false end
+	ns.Fire("PLAYER_REGEN_ENABLED")
+	check(W.cvars[AXIS] == "0" and lastHold() == false, "after the fight: put back")
+	ns.Remap.Outputs = nil
+	C_Timer.NewTicker = newTicker
+
+	-- The temp value's flips after a fight hold Remap, so it settles once and doesn't take them for another addon's.
+	local tempOn = {}
+	C_CVar = { SetTempCVar = function(k, v) tempOn[k] = v end, RemoveTempCVar = function(k) tempOn[k] = nil end }
+	local plainGetCVar = GetCVar
+	GetCVar = function(k) return tempOn[k] or W.cvars[k] end
+	W.cvars[AXIS], W.writes = "0", {}
+	ns.Fire("PLAYER_REGEN_DISABLED")
+	W.combat = true
+	local before = #holds
+	W.combat = false
+	ns.Fire("PLAYER_REGEN_ENABLED")
+	check(holds[before + 1] and holds[before + 1][1] == true and holds[before + 1][2] == 0 and holds[#holds][1] == false and holds[#holds][2] == 2, "temp after a fight: Remap held before the flips, let go after")
+	C_CVar, GetCVar = nil, plainGetCVar
+
+	-- A Toggle ring left up at the pull closes, and Remap is let go before its combat apply: our config for the fight.
+	assert(Rings.SetShow(heals.id, "toggle"))
+	W.cvars[AXIS], W.writes = "0", {}
+	open()
+	press("PADDRIGHT", false)
+	check(ring.shown and ring.attrs["ps-mode"] == "hold" and lastHold() == true, "toggle up: Remap held")
+	ns.Fire("PLAYER_REGEN_DISABLED")
+	W.combat = true
+	check(not ring.shown and not next(W.prio) and applies[#applies][3] == false and W.cvars[AXIS] == "1", "toggle up at the pull: closed, Remap let go before the apply, the keys on for the fight")
+	nextFrame()
+	W.combat = false
+	ns.Fire("PLAYER_REGEN_ENABLED")
+	check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil, "toggle up at the pull: put back after the fight")
+	assert(Rings.SetShow(heals.id, "hold"))
+
+	-- The Gamepad UI off (a keyboard session) with a ring saved on a cell: no CVar written at combat start.
+	ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 0)
+	W.cvars[AXIS], W.writes = "0", {}
+	ns.Fire("PLAYER_REGEN_DISABLED")
+	W.combat = true
+	check(W.cvars[AXIS] == "0" and #W.writes == 0, "Gamepad UI off: no stick keys for the fight")
+	W.combat = false
+	ns.Fire("PLAYER_REGEN_ENABLED")
+	ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1)
+	nextFrame()
+
+	-- Standing down closes an open held ring: the panel taking the pad (the header's apply), a Blizzard window taking it.
+	open()
+	ns.SetPanelOpen(true)
+	check(not ring.shown and not next(W.prio), "panel open: the held ring closed, its keys given back")
+	ns.SetPanelOpen(false)
+	nextFrame()
+	open()
+	ns.Fire("FCT_PAD_FREE", false)
+	check(not ring.shown and not next(W.prio), "a window takes the pad: the held ring closed")
+	nextFrame()
+	check(W.cvars[AXIS] == "0" and lastHold() == false, "stand-down: keys put back, Remap let go")
+
+	-- One held ring at a time: a second ring's button pressed with the first open closes it first, and the first
+	-- button's release fires nothing in the second.
+	local second = assert(Rings.New())
+	assert(Rings.SetShow(second.id, "hold") and Rings.SetSlot(second.id, 1, Actions.Find("spell:133")))
+	assert(ns.Face.SetCellEntry("DL", "T", Actions.Find("ring:" .. second.id)))
+	open()
+	press("PADDLEFT", true)
+	check(ring.shown and ring.attrs["ps-ring"] == second.id and ring.attrs["ps-opener"] == "ForeverControllerTweaksDpadLeft", "second ring: open, its opener kept")
+	local trace = Rings.Trace
+	check(trace[#trace - 1]:find(" close$") and trace[#trace]:find(" open " .. second.id .. " ", 1, true), "second ring: the first closed before it opened")
+	aim(0)
+	check(press("PADDRIGHT", false) == nil and ring.shown and ring.attrs["ps-ring"] == second.id, "the first button's release: nothing fired, the second ring stays")
+	check(press("PADDLEFT", false) == "spell 133" and not ring.shown, "the second button's release fires it")
+	nextFrame()
+	assert(Rings.Delete(second.id))
+end
 
 -- The shield: up only while a game flyout is open, the keys are on by us and no ring of ours is open. It takes the
 -- stick direction keys (the flyout closes on any button) and hands every other press on.

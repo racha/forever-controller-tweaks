@@ -157,20 +157,30 @@ UI.CloseAll()
 -- The import goes out with the next write, 30 s after the login one.
 W.advance(31)
 
--- The first sync on a machine with its own settings: the dialog over the Settings tab; B asks again; a choice applies.
-local own = boot({ version = 2, tweaks = { sellJunk = false, lightBar = "game" }, chars = { ["Player-0-Ann"] = { cells = { ["054c/0ce6"] = { FT = { T = { id = "spell:9", name = "Nine", icon = 2, kind = "spell" } } } } } } })
+-- The first sync on a machine with its own settings: the dialog over the Settings tab; Later puts it off; a choice applies.
+local own = boot({ version = 2, tweaks = { sellJunk = false, lightBar = "class" }, chars = { ["Player-0-Ann"] = { cells = { ["054c/0ce6"] = { FT = { T = { id = "spell:9", name = "Nine", icon = 2, kind = "spell" } } } } } } })
 UI, L, Sync = own.UI, own.UI.L, own.Sync
 W.advance(3)
 check(Sync.Choice() ~= nil, "the first sync waits for a choice")
 check(UI.DialogShown() and UI.Current() and UI.Current() == UI.SettingsTab.Window(), "the dialog opens over the Settings tab")
 UI.Current().ClosePanelButton.scripts.OnClick()
 check(UI.DialogShown(), "the X waits while the question is up")
+check(UI.Dialog().Button3.text == L.SYNC_LATER, "the question offers Later")
 UI.Dialog():OnPad("PAD2")
 W.advance(0.1)
-check(UI.DialogShown() and Sync.Choice(), "B asks again")
-UI.Dialog():OnPad("PAD1")
+check(not UI.DialogShown() and Sync.Choice(), "B is Later: the dialog closes, the question still waits")
+UI.CloseAll()
+W.advance(3)
+check(not UI.DialogShown(), "Later: closing the panel doesn't bring it back this session")
+UI.Sync.Open()
+W.advance(0.1)
+check(not UI.DialogShown(), "Later: opening the Settings tab doesn't either")
+Sync.Choose(true)
 W.advance(0.5)
 check(not Sync.Choice() and own.db.chars["Player-0-Ann"].cells[own.Profile.CurrentId()].FB and own.db.sync.backup.s["cp:Player-0-Ann"], "Use synced applied, the old copy backed up")
+local info = Sync.Status()
+local server = UI.Sync.StatusLines(info)[2][2]
+check(info.macros > 0 and server:find(("Uses %d of 20 sync macros"):format(info.macros), 1, true), "Settings shows how many sync macros it uses: " .. server)
 check(errors() == "", "no errors: " .. errors())
 
 io.stdout:write(("sync_panel_spec: %d checks passed\n"):format(checks))

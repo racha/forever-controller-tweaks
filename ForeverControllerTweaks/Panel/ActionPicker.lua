@@ -286,8 +286,19 @@ function Picker.Info()
 	UI.Tooltip(frame, spec)
 end
 
--- Clearing remembers what was there (one level): Picker.Undo puts it back.
+-- Clearing remembers what was there (one level) and where: Picker.Undo puts it back in that place. A cell frame is
+-- refilled on every page flip, so its place is copied, never kept; another profile's cells aren't that place.
 local lastClear
+
+local function profileId() return ns.Profile and ns.Profile.CurrentId() end
+
+local function placeOf(t)
+	local touch, ring = t.touch, t.ring
+	local place = { code = t.code, layer = t.layer, page = t.page, slot = t.slot, pos = t.pos, profile = profileId() }
+	place.touch = touch and { side = touch.side, index = touch.index, layer = touch.layer }
+	place.ring = ring and { id = ring.id, index = ring.index }
+	return place
+end
 
 -- A routed cell (or a base face position, which gets its default action back) clears its entry; any other cell
 -- empties its storage slot.
@@ -301,15 +312,18 @@ function Picker.ClearCell(t)
 		entry = nil
 	end
 	if entry or t.pos or t.touch or t.ring then
-		lastClear = { target = t, entry = entry }
+		lastClear = { target = placeOf(t), entry = entry }
 		return report(setEntry(t, nil))
 	end
 	if not t.slot then return end
-	lastClear = { target = t, id = ns.Actions.CurrentId(t.slot) }
+	lastClear = { target = placeOf(t), id = ns.Actions.CurrentId(t.slot) }
 	report(ns.Actions.Clear(t.slot))
 end
 
-function Picker.CanUndo() return lastClear ~= nil and (lastClear.entry ~= nil or lastClear.id ~= nil) end
+function Picker.CanUndo()
+	if not lastClear then return false end
+	return (lastClear.entry ~= nil or lastClear.id ~= nil) and lastClear.target.profile == profileId()
+end
 
 local function find(id)
 	for _, category in ipairs(ns.Actions.Catalog()) do

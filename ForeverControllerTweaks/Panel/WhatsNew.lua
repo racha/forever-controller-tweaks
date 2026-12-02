@@ -43,7 +43,7 @@ function News.ParseVersion(text)
 	local version = { tonumber(major), tonumber(minor), tonumber(patch) }
 	if rest == "" then return version end
 	-- A git-describe tail (1.4.0-3-gabc1234) is an untagged build, not a pre-release.
-	if rest:find("^%-%d+%-g%x+$") or not rest:find("^%-[%w]+[%w.]*$") or rest:find("%.%.") or rest:find("%.$") then return end
+	if rest:find("^%-%d+%-g%x+$") or not rest:find("^%-[%w]+[%w.%-]*$") or rest:find("%.%.") or rest:find("%.$") then return end
 	version.pre = {}
 	for part in rest:sub(2):gmatch("[^.]+") do version.pre[#version.pre + 1] = tonumber(part) or part end
 	return version

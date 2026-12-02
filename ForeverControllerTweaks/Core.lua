@@ -176,6 +176,16 @@ local function dropJob(name)
 	end
 end
 
+-- A throwing job must not stop the walk (or, run from whenPadFree, the ticker being made): it is logged and raised
+-- again on the next frame, once the queue has moved on.
+local function runSafely(job)
+	local ok, err = pcall(job.fn)
+	if ok then return end
+
+	ns.debug("%s: job failed: %s", job.what, tostring(err))
+	C_Timer.After(0, function() error(err, 0) end)
+end
+
 -- A job's timeout counts only the time the pad is busy; combat pauses it. User jobs (with a timeout) say why they wait.
 -- Returns true when it removed the job (ran it or gave up), which changes the order.
 local function debugTell(msg) ns.debug("%s", msg) end
@@ -195,7 +205,7 @@ local function runJob(job, now, free)
 	end
 	if free then
 		dropJob(job.what)
-		job.fn()
+		runSafely(job)
 		return true
 	end
 

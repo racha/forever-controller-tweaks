@@ -412,7 +412,10 @@ function Gear.RefreshEat(best)
 	setText(eat, table.concat(lines, "\n"))
 end
 
-eat:SetScript("PreClick", function(self) if self.text == "" and not InCombatLockdown() then ns.log(T.NO_FOOD) end end)
+eat:SetScript("PreClick", function(self)
+	Gear.ScanSkipped()
+	if self.text == "" and not InCombatLockdown() then ns.log(T.NO_FOOD) end
+end)
 
 -- Quest item: the super-tracked quest's item, else the nearest quest's that has one.
 local questItem = secureButton("ForeverControllerTweaksQuestItem")
@@ -451,19 +454,54 @@ questItem:SetScript("PreClick", function(self) if self.text == "" and not InComb
 
 -- The macro texts are written out of combat only, so nothing is scanned in combat either: a change there marks its
 -- part dirty, and the leaving of combat runs it. Out of combat a burst of events runs once, on the next frame.
---   Gear.Dirty("bags")   one Gear.Best pass over Gear.KINDS, then every Gear.ON_BEST(best) (Eat & drink, potions).
+--   Gear.Dirty("bags")   one Gear.Best pass over Gear.KINDS (while one is bound), then every Gear.ON_BEST(best) (Eat & drink, potions).
 --   Gear.Dirty("quest")  the quest item.
 Gear.ON_BEST = { function(best) Gear.RefreshEat(best) end }
 
 local dirty, queued = {}, false
+
+-- The bags are scanned only while a consumable action is bound: on a cell, touch button or ring in any of this
+-- character's profiles, or as its registered macro (on a keyboard bar too). A skipped scan runs at the next binding
+-- change, or at the first press of one of these buttons out of combat.
+local CONSUMABLES = { ["game:eatdrink"] = true, ["game:healpotion"] = true, ["game:manapotion"] = true, ["game:grenade"] = true }
+local BINDINGS = { "cells", "touchBars", "touch", "rings", "macros" }
+local bound, skipped
+
+local function holds(value)
+	if type(value) ~= "table" then return false end
+	if CONSUMABLES[value.id] then return true end
+	for _, inner in pairs(value) do if holds(inner) then return true end end
+	return false
+end
+
+-- Unknown before the character record exists: scan.
+local function consumableBound()
+	if bound ~= nil then return bound end
+	local char, me = ns.Face and ns.Face.CharDB()
+	if not char then return true end
+
+	bound = false
+	for _, key in ipairs(BINDINGS) do bound = bound or holds(char[key]) end
+	for _, info in pairs(type(ns.db.macros) == "table" and ns.db.macros or {}) do
+		bound = bound or type(info) == "table" and CONSUMABLES[info.id] and type(info.chars) == "table" and info.chars[me] == true
+	end
+	return bound
+end
+
+local function scanBags()
+	skipped = false
+	local best = Gear.Best(Gear.KINDS)
+	for _, fn in ipairs(Gear.ON_BEST) do fn(best) end
+end
+
+function Gear.ScanSkipped() if skipped and not InCombatLockdown() then scanBags() end end
 
 function Gear.Flush()
 	queued = false
 	if InCombatLockdown() then return end
 	if dirty.bags then
 		dirty.bags = nil
-		local best = Gear.Best(Gear.KINDS)
-		for _, fn in ipairs(Gear.ON_BEST) do fn(best) end
+		if consumableBound() then scanBags() else skipped = true end
 	end
 	if dirty.quest then
 		dirty.quest = nil
@@ -485,6 +523,11 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(id, ok)
 	loading = {}
 	bagsDirty()
 end)
+local function bindingsChanged()
+	bound = nil
+	if skipped then bagsDirty() end
+end
+for _, event in ipairs({ "FCT_LAYOUT_CHANGED", "FCT_RINGS_CHANGED", "FCT_PROFILES_CHANGED", "UPDATE_MACROS" }) do ns.On(event, bindingsChanged) end
 local function questDirty() Gear.Dirty("quest") end
 ns.On("PLAYER_REGEN_ENABLED", Gear.Flush)
 for _, event in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do ns.On(event, bagsDirty) end

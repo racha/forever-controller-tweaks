@@ -15,6 +15,7 @@ local STRINGS = {
 	SYNC_NEVER = "Not synced yet",
 	SYNC_MACROS = "%d account macros (FCT:Sync 1–%d) · %d of %d free",
 	SYNC_NO_MACROS = "no sync macros · %d of %d free",
+	SYNC_USES = "Uses %d of %d sync macros",
 	SYNC_KEPT = "%d account macros, kept for your other computers",
 	SYNC_CHARS = "bindings for %d characters", SYNC_CHAR = "bindings for 1 character",
 	SYNC_RINGS = "%d rings", SYNC_RING = "1 ring",
@@ -32,15 +33,17 @@ local STRINGS = {
 	SYNC_UNDO = "Undo last sync (%s)",
 	SYNC_UNDO_TIP = "Puts back the settings the last sync or import replaced: %s.",
 	SYNC_FULL = "Needs %d more free account macros (Esc → Macros). Your settings stay on this computer.",
+	SYNC_REFUSED = "The game didn't make a sync macro. Press Sync now to try again. Your settings stay on this computer.",
 	SYNC_CORRUPT = "The sync macros were changed or are incomplete. This computer's copy will be written again.",
 	SYNC_CORRUPT_FRESH = "The sync macros were changed or are incomplete. Press Sync now to replace them with this computer's settings.",
 	SYNC_NEWER = "Synced by a newer Controller Tweaks. Update the addon on this computer to sync.",
 	SYNC_BIG = "Too much to sync (over %d macros).",
 	SYNC_UNAVAILABLE_LINE = "This game client can't sync: C_EncodingUtil is missing.",
 	SYNC_FIRST = "Controller Tweaks found settings from another computer (%s, %s). Use them on this computer?",
-	SYNC_FIRST_SUB = "Keep mine sends this computer's settings to the other instead. Either way, Settings → Undo last sync brings the other copy back.",
+	SYNC_FIRST_SUB = "Keep mine sends this computer's settings to the other instead. Either way, Settings → Undo last sync brings the other copy back. Later asks again at your next login.",
 	SYNC_USE = "Use synced",
 	SYNC_KEEP = "Keep mine",
+	SYNC_LATER = "Later",
 	EXPORT_TITLE = "Controller Tweaks · Export",
 	EXPORT_SUB = "Your settings as text, to keep or to share.",
 	EXPORT_HINT = "It's selected: press Ctrl+C (Cmd+C on a Mac) to copy it.",
@@ -216,7 +219,7 @@ end
 local function serverText(status)
 	if status.state == "off" and status.macros > 0 then return L.SYNC_KEPT:format(status.macros) end
 	if status.macros == 0 then return L.SYNC_NO_MACROS:format(status.free, status.max) end
-	return L.SYNC_MACROS:format(status.macros, status.top, status.free, status.max)
+	return L.SYNC_MACROS:format(status.macros, status.top, status.free, status.max) .. "\n" .. L.SYNC_USES:format(status.macros, status.limit)
 end
 
 local function whatText(status)
@@ -244,27 +247,28 @@ local STATES = {
 function Panel.StateText(status)
 	local spec = STATES[status.state] or STATES.ok
 	local text = L[spec[1]]
-	if status.state == "full" then text = text:format(status.need or 1) end
+	if status.state == "full" then text = status.need and text:format(status.need) or L.SYNC_REFUSED end
 	if status.state == "corrupt" and not status.rewriting then text = L.SYNC_CORRUPT_FRESH end
-	if status.state == "big" then text = text:format(20) end
+	if status.state == "big" then text = text:format(status.limit) end
 	return text, spec[2]
 end
 
 local function settings() return UI.SettingsTab and UI.SettingsTab.Window() end
 
--- The first-sync dialog over the Settings tab. B and Escape ask again; combat closes both and the question comes back
--- after the fight.
+-- The first-sync dialog over the Settings tab. Later (and B) puts it off until the next login; combat closes both and
+-- the question comes back after the fight.
+local later = false
 local function ask()
 	local choice, owner = Sync.Choice(), settings()
-	if not (choice and owner and owner:IsShown()) or UI.DialogShown() then return end
+	if later or not (choice and owner and owner:IsShown()) or UI.DialogShown() then return end
 	UI.Dialog():Open(owner, {
 		text = L.SYNC_FIRST:format(tostring(choice.host), choice.when),
 		sub = L.SYNC_FIRST_SUB,
-		buttons = { L.SYNC_USE, L.SYNC_KEEP },
+		buttons = { L.SYNC_USE, L.SYNC_KEEP, L.SYNC_LATER },
 		on1 = function() Sync.Choose(true) end,
 		on2 = function() Sync.Choose(false) end,
 		back = 3,
-		on3 = function() C_Timer.After(0, ask) end,
+		on3 = function() later = true end,
 	})
 end
 
@@ -279,12 +283,12 @@ end
 -- (3 s), which both wait while a window of ours is up.
 local loading = false
 local function askWhenFree()
-	if not Sync.Choice() or InCombatLockdown() or loading or not ns.Active() or not ns.padFree() then return end
+	if later or not Sync.Choice() or not Sync.Status().on or InCombatLockdown() or loading or not ns.Active() or not ns.padFree() then return end
 	local current = UI.Current()
 	if current and current ~= settings() then return end
 	Panel.Open()
 end
-local function askSoon() if Sync.Choice() then C_Timer.After(ASK_DELAY, askWhenFree) end end
+local function askSoon() if Sync.Choice() and not later then C_Timer.After(ASK_DELAY, askWhenFree) end end
 
 ns.On("FCT_SYNC_CHOICE", askSoon)
 ns.On("PLAYER_REGEN_ENABLED", askSoon)

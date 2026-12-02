@@ -215,6 +215,11 @@ rows, head, correction = list(settings, "teh", SAY, K.Rank(settings.dictionary, 
 assert(rows[1].text == "the" and correction == 1 and rows[1].mode == "word", "a typo still pre-focuses its correction: " .. show(rows))
 text, cur = S.Apply(rows[1], "so teh", 6)
 assert(text == "so the " and cur == 7, text)
+-- Mid-text: a word adds no second space before one already there; a line keeps the text after the cursor.
+text, cur = S.Apply({ mode = "word", text = "hello" }, "helo world", 4)
+assert(text == "hello world" and cur == 6, "a word before a space: " .. text)
+text, cur = S.Apply({ mode = "line", text = "thanks all", start = 16 }, "see you later. tha and more", 18)
+assert(text == "see you later. thanks all and more" and cur == 25, "a line mid-text keeps what follows: " .. text)
 
 -- Next word: the shipped phrases predict out of the box; the player's own sent lines outweigh them once learned.
 settings = scene(DUNGEON)
@@ -1052,6 +1057,26 @@ V.Observe()
 focus = leaving
 V.Observe()
 assert(line() == "never mind", "the closed line waits: it is back when the keyboard opens on the box again")
+local count0 = #macros
+-- The press never reached our button (no click): the keyboard closes as after a send, but the line is neither
+-- learned nor lost: it is back when the box opens again.
+local notSent, log = {}, ns.log
+ns.log = function(msg) notSent[#notSent + 1] = msg end
+V.Type(" zibbly")
+V.Press("PAD2")
+assert(bindings.PAD2 and #macros == count0, "armed, not clicked")
+V.Observe()
+assert(not V.Frame():IsShown() and bindings.PAD2 == nil and sender.attrs.macrotext == nil and notSent[1] == K.T.NOT_SENT, "closed and disarmed, and the player is told")
+focus = nil
+V.Observe()
+focus = leaving
+V.Observe()
+assert(line() == "never mind zibbly" and not saved.dictionary.zibbly and not saved.suggest.lines["never mind zibbly"], "the unsent line waits, not learned: " .. line())
+clear()
+V.Type("never mind")
+ns.log = log
+-- Its press went on to the bindings and the pad came back: the counts below start from before it.
+while #propagate > 2 do table.remove(propagate) end
 -- Our button can't take the key (another binding wins): nothing is sent and the line stays.
 local bind = SetOverrideBindingClick
 SetOverrideBindingClick = function() end
@@ -1188,7 +1213,7 @@ pick(NE, RIGHT)
 assert(lineKind() == "YELL" and line() == "hello" and V.State().set == nil, "/w on a line with text: refused with the note, nothing changes")
 clear()
 pick(NE, RIGHT)
-assert(line() == "/w " and lineKind() == "YELL", "/w on an empty line waits for the name")
+assert(line() == "/w " and lineKind() == nil, "/w on an empty line waits for the name; the emptied line dropped /y")
 V.Type("Aria hi")
 assert(lineKind() == "WHISPER" and V.State().channel.target == "Aria" and line() == "hi" and V.State().at == 2)
 assert(V.Frame().tab.inner.text.text == "/w Aria hi", "the field shows the line's channel: " .. tostring(V.Frame().tab.inner.text.text))
@@ -1200,6 +1225,35 @@ assert(K.CHARSETS.symbols[3][4] == "/ready" and line() == "" and not K.SwitchKin
 assert(switched.text == "", "the chat box itself is never written")
 assert(K.SwitchKind("/p") == "PARTY" and K.SwitchKind("/raid") == "RAID" and K.SwitchKind("/rw") == "RAID_WARNING" and K.SwitchKind("/i") == "INSTANCE_CHAT")
 assert(K.SwitchKind("/gd") == nil and K.SwitchKind("/") == nil and K.SwitchKind("a") == nil, "a Discord alias is never a channel key")
+-- An emptied line drops its typed switch (Shift+Erase or Erase), so a closed box keeps no stale channel: reopened on
+-- Party, its next line goes to the party, not the old whisper.
+local stale = newChat("SAY")
+focus = stale
+V.Observe()
+V.Type("/w Bob ")
+assert(lineKind() == "WHISPER" and line() == "", "/w Bob: the line whispers")
+clear()
+assert(line() == "" and lineKind() == nil, "Shift+Erase empties the line and drops its switch")
+V.Type("/w Bob x")
+V.Press("PAD3")
+V.Release("PAD3")
+assert(line() == "" and lineKind() == nil, "Erase down to empty drops it too")
+V.Type("/w Bob ")
+clear()
+V.Press("PAD4")
+focus = nil
+V.Observe()
+function stale:GetAttribute(key) return key == "chatType" and "PARTY" or nil end
+focus = stale
+V.Observe()
+assert(lineKind() == nil, "an empty line keeps no switch across a close")
+V.Type("inc")
+send()
+assert(macros[#macros] == "/p inc", "the line goes to the box's own channel: " .. tostring(macros[#macros]))
+focus = nil
+V.Observe()
+focus = switched
+V.Observe()
 assert(K.PutSwitch("/w Ari", "/p") == "/p Ari" and K.PutSwitch("/w ", "/p") == "/p " and K.PutSwitch("  hi there", "/s") == "/s hi there" and K.PutSwitch("hi", "/w") == false)
 
 edit = newChat("SAY")

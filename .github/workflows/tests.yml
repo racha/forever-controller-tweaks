@@ -3,6 +3,8 @@ name: Tests
 on:
   push:
   pull_request:
+  # The release workflow runs these specs first and packages only when they pass.
+  workflow_call:
 
 permissions:
   contents: read

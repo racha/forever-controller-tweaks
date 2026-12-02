@@ -110,6 +110,11 @@ local function hideMode() return ns.db.options.glyphHide == "overlay" and "overl
 -- Midnight secret values: a Blizzard region drawn from secret data (Inspect's raid marker, SetRaidTargetIconTexture)
 -- reads back secret, and addon code can't compare, test or do arithmetic on one, only pass it to a setter.
 local function isSecret(value) return issecretvalue ~= nil and issecretvalue(value) end
+-- A secret shown state reads as hidden: it can't be tested, and a guess here only costs a frame's look.
+local function isShown(region)
+	local shown = region and region:IsShown()
+	return not isSecret(shown) and shown == true
+end
 local function anySecret(...)
 	for i = 1, select("#", ...) do
 		if isSecret((select(i, ...))) then return true end
@@ -717,8 +722,7 @@ local function showMirror(mirror, mirrorFace)
 	end
 
 	follow(mirror, target, target:GetEffectiveAlpha(), MIRROR_LEVEL)
-	local square = target.SquareMask
-	square = square and square:IsShown()
+	local square = isShown(target.SquareMask)
 	mirror:SetShape(square and "square" or "circle")
 	-- A catalog entry draws its shadow slot (not filled yet, or Face.lua without shadow slots: the entry's own icon, no
 	-- states); a face action has no slot and is drawn from its Blizzard button below.
@@ -833,7 +837,7 @@ local function drawMarker(marker, side, rows, unit)
 	for i, row in ipairs(marker.rows) do
 		local role = rows[i]
 		local tab = role and nativeTab(role, swap)
-		local down = tab and unit[tab.highlight]:IsShown()
+		local down = tab and isShown(unit[tab.highlight])
 		row.icon:SetShown(role)
 		row.wash:SetShown(split and down)
 		row.pressed:SetShown(down)

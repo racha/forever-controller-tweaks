@@ -72,10 +72,10 @@ end
 do
 	local ns, fire = boot({})
 	W.guid = nil
-	check(ns.Face.CharKey() == nil and ns.Face.CharDB() == nil, "no GUID: no key, no record")
+	check(ns.Face.CharDB() == nil, "no GUID: no key, no record")
 	W.guid = "secret-guid"
 	W.secret = "secret-guid"
-	check(ns.Face.CharKey() == nil, "a secret GUID is unknown")
+	check(ns.Face.CharDB() == nil, "a secret GUID is unknown")
 	W.secret = nil
 	check(ns.db.chars == nil or next(ns.db.chars) == nil, "nothing was made while the key was unknown")
 	W.guid = nil
@@ -106,10 +106,14 @@ do
 		["Player-1-0001"] = { name = "House" },
 	}
 	check(Face.Owns(chars["House-"], known) and not Face.Owns(chars["House-Mage"], known) and not Face.Owns(chars["House-Empty"], known), "owns: every spell known; a spell unknown or no spell at all is ambiguous")
-	local order = Face.Candidates(chars, "House", { ["b:House-R:p1"] = 50, ["b:House-:p1"] = 10 })
-	check(order[1] == "House-R" and order[2] == "House-", "newest first by sync stamp")
-	check(Face.Candidates(chars, "House")[1] == "House-", "no stamps: Name- first")
-	local claimed = Face.ClaimOld(chars, "Player-1-0001", "House", known, {})
+	local function order(stamps)
+		local copy = { ["House-"] = { cells = { p1 = { FB = { T = { id = "spell:20271" } } } } }, ["House-R"] = { cells = { p1 = { FB = { T = { id = "spell:19750" } } } } }, ["Player-1-0001"] = { name = "House" } }
+		return Face.ClaimOld(copy, "Player-1-0001", "House", known, stamps)
+	end
+	local claimed = order({ ["b:House-R:p1"] = 50, ["b:House-:p1"] = 10 })
+	check(claimed[1] == "House-R" and claimed[2] == "House-", "newest first by sync stamp")
+	check(order()[1] == "House-", "no stamps: Name- first")
+	claimed = Face.ClaimOld(chars, "Player-1-0001", "House", known, {})
 	local own = chars["Player-1-0001"]
 	check(#claimed == 2 and chars["House-"] == nil and chars["House-R"] == nil, "both of this character's records claimed and removed")
 	check(chars["House-Mage"] and chars["House-Empty"] and chars["Other-R"], "ambiguous and other names' records left alone")

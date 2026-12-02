@@ -9,8 +9,9 @@
 -- saved write (a client that refuses the temp value), until put back. It and ns.db.ringMarker stay account-wide.
 -- stick: which stick aims a held ring, "right", "left" or "dynamic" (opened from a D-pad cell: right; from a face
 -- button cell: left, the hand that isn't on the button; from a stick press: the other stick). Touch rings are tapped.
--- show: how a held ring stays up. "toggle": a press opens it and it stays until a slot is used, the button is pressed
--- again or B; "hold": up only while the button is held, its release uses the slot aimed at or just closes.
+-- show: how a held ring stays up. "toggle": a press opens it and it stays until a slot is used or B; its button
+-- pressed again closes it, but A, when it opened the ring, then uses the slot aimed at; "hold": up only while the
+-- button is held, its release uses the slot aimed at or just closes.
 -- style: "full" (the game-menu radial wheel) or "compact" (the radial flyout, the aura and stance picker).
 -- middle: what letting go in the middle of a held ring does (and A with nothing aimed). "cancel": nothing; "last":
 -- the slot this character used last fires, and the ring's buttons show its icon (Rings.LiveIcon).
@@ -101,7 +102,6 @@ for side, list in pairs(KEYS) do
 	for way in pairs(DIRS) do list[#list + 1] = "PAD" .. side:sub(1, 1):upper() .. "STICK" .. way end
 	table.sort(list)
 end
-Rings.KEYS, Rings.MODS = KEYS, MODS
 -- The native radial's geometry (design/rings.md 10.1, UI units at scale 1): wheel radius, slot icon centre radius,
 -- icon size, highlight centre radius, a slot button's square (the icon and 12 round it). Compact: the radial flyout's
 -- offsetRadius (FlyoutRadial.lua CIRCLE_STYLE_PROPERTIES) and a button square round its 36 icon that stays clear of
@@ -293,7 +293,6 @@ local function eachBinding(char, fn)
 	for _, bars in pairs(type(char.touchBars) == "table" and char.touchBars or NONE) do walkBars(bars) end
 	walkBars(type(char.touch) == "table" and char.touch.bars)
 end
-Rings.EachBinding = eachBinding
 
 -- Bindings keep a copy of the ring's name and icon for the panels and glyphs; they follow every change. This
 -- character's only: another one's ring:<id> is its own ring.
@@ -681,6 +680,8 @@ local OPEN = ([[
 	local n = id and self:GetAttribute("r" .. id .. "n")
 	if not n then return end
 	if mode == "hold" and self:IsShown() and self:GetAttribute("ps-ring") == id and self:GetAttribute("ps-mode") == "hold" then return self:RunAttribute("_close") end
+	-- One held ring at a time: another one open is closed first, and only its opener's release (ps-opener) fires.
+	if mode == "hold" and self:IsShown() and self:GetAttribute("ps-mode") == "hold" then self:RunAttribute("_close") end
 	local stick = self:GetAttribute("r" .. id .. "s")
 	if stick == "dynamic" then stick = (kind == "face" or kind == "rstick") and "left" or "right" end
 	local side = stick == "left" and "left" or "right"
@@ -704,11 +705,13 @@ local OPEN = ([[
 	-- that layer is where Compact opens. A mouse click on a cell names its button (from) and layer instead.
 	local at = from and self:GetFrameRef(from)
 	local layer = at and fromLayer or nil
+	self:SetAttribute("ps-opener", nil)
 	for k = 1, mode == "hold" and self:GetAttribute("ps-routern") or 0 do
 		local router = self:GetFrameRef(self:GetAttribute("ps-router" .. k))
 		local pressed = router and router:GetAttribute("ps-curlayer")
 		if pressed and router:GetAttribute("ps-curring") == id and (not own or router:GetAttribute("ps-key") == own) then
 			layer, at = pressed, router:GetFrameRef("slot-" .. pressed) or router:GetFrameRef("bar-" .. pressed)
+			self:SetAttribute("ps-opener", self:GetAttribute("ps-router" .. k))
 			break
 		end
 	end
@@ -728,7 +731,6 @@ local OPEN = ([[
 	self:SetAttribute("ps-layer", layer)
 	self:SetAttribute("ps-kind", kind)
 	self:SetAttribute("ps-own", own)
-	self:SetAttribute("ps-at", l and true or nil)
 	for i = 1, %d do
 		local slot = self:GetFrameRef("slot" .. i)
 		if i <= n then
@@ -757,6 +759,7 @@ local CLOSE = [[
 	self:SetAttribute("ps-pick", nil)
 	self:SetAttribute("ps-hover", nil)
 	self:SetAttribute("ps-stale", nil)
+	self:SetAttribute("ps-opener", nil)
 	self:SetAttribute("ps-trace", "close")
 	self:ClearBindings()
 	self:Hide()
@@ -813,6 +816,8 @@ local RELEASE = [[
 	button:SetAttribute("typerelease", nil)
 	local id = self:GetAttribute("ps-ring")
 	if not id or self:GetAttribute("ps-mode") ~= "hold" then return self:SetAttribute("ps-trace", "release " .. ref .. ": no ring") end
+	local opener = self:GetAttribute("ps-opener")
+	if opener and opener ~= ref then return self:SetAttribute("ps-trace", "release " .. ref .. ": not its ring") end
 	local now, len = self:RunAttribute("_pick")
 	local pick = now
 	if pick == nil then pick = self:GetAttribute("ps-pick") end
@@ -1329,8 +1334,10 @@ end)
 
 local AXIS = "GamePadStickAxisButtons"
 -- engaged: a held ring or the fight switched the keys on (or found them on); a held ring also holds Remap. temp: on as
--- a temp value; restoring: the restore is queued for the next frame.
-local engaged, temp, restoring
+-- a temp value; restoring: the restore is queued for the next frame; waiting: the restore's ticker while a moved
+-- button is held.
+local engaged, temp, restoring, waiting
+local WAIT = 0.1
 
 local function writeAxis(value)
 	local ok, done = pcall(SetCVar, AXIS, value)
@@ -1346,7 +1353,7 @@ local function setTemp()
 end
 
 -- Remap's failsafe asks this: held while the ring aims, until its restore has run (in combat Remap can't apply anyway).
-local function stillHeld() return frame:GetAttribute("ps-mode") == "hold" or restoring or InCombatLockdown() end
+local function stillHeld() return frame:GetAttribute("ps-mode") == "hold" or restoring or waiting ~= nil or InCombatLockdown() end
 
 -- A held button our controller config moves off its native key (L1 as the right modifier), by its physical name.
 local function movedHeld()
@@ -1506,35 +1513,69 @@ local function heldRingRouted()
 	return found
 end
 
--- Combat start, before the lockdown: the keys on for the fight. Remap isn't held: Remap.ApplyNow("combat") runs next
--- and writes our config again on top of the new value.
-ns.On("FCT_COMBAT_START", function()
-	if engaged or not (ns.db and heldRingRouted()) then return end
-	engaged = true
-	ns.debug("rings: stick keys on for the fight")
-	keysOn()
-end)
+local function stopWaiting()
+	if not waiting then return end
+	waiting:Cancel()
+	waiting = nil
+end
 
 local function restoreAxis()
 	restoring = nil
 	if frame:GetAttribute("ps-mode") == "hold" then return end
 	local db = ns.db
 	local saved = db and db.ringAxisSaved
+	local on = temp or saved ~= nil
 	-- Remap stays held while the keys are still on.
-	if (temp or saved ~= nil) and InCombatLockdown() then return end
+	if on and InCombatLockdown() then return end
+	-- As keysOn: a moved button held across the change loses its release, so the restore waits for it.
+	local moved = on and movedHeld()
+	if moved then
+		if not waiting then ns.debug("rings: stick keys put back once %s (moved by the layout) is released", moved) end
+		waiting = waiting or C_Timer.NewTicker(WAIT, function()
+			if movedHeld() then return end
+			stopWaiting()
+			restoreAxis()
+		end)
+		return
+	end
+	stopWaiting()
+	-- Held across the flips, so Remap settles once and doesn't take them for another addon's config.
+	if on then ns.Remap.Hold(true, stillHeld) end
 	-- Removing the temp value doesn't refresh the controller: the stick keeps sending keys (the game's own radial
 	-- flyout then closes on the first push) until a real write. Flip it and back, ending on the player's value.
 	if temp and pcall(C_CVar.RemoveTempCVar, AXIS) then local value = GetCVar(AXIS) writeAxis(value == "1" and "0" or "1") writeAxis(value) end
 	temp = nil
-	if saved ~= nil then
-		ns.Remap.Hold(true, stillHeld)
-		if GetCVar(AXIS) == saved or writeAxis(saved) then db.ringAxisSaved = nil end
-	end
+	if saved ~= nil and (GetCVar(AXIS) == saved or writeAxis(saved)) then db.ringAxisSaved = nil end
 	engaged = nil
 	updateShield()
 	-- After the write: Remap's settle starts from it.
 	ns.Remap.Hold(false)
 end
+
+-- Combat start, before the lockdown. A held ring still open (a Toggle ring left up, a pre-aim at the pull) closes
+-- first, then Remap is let go: Remap.ApplyNow("combat") runs next and must write our config for the fight. The keys go
+-- on for the fight when the Gamepad UI routes a cell that holds a ring; otherwise a ring's keys are put back now.
+ns.On("FCT_COMBAT_START", function()
+	-- held: a ring that closed still holds Remap until its restore runs.
+	local open, held = frame:GetAttribute("ps-mode") == "hold", waiting ~= nil or restoring
+	stopWaiting()
+	if open then frame:Execute(CLOSE) end
+	if ns.db and ns.Active() and ns.Face.Routed() and heldRingRouted() then
+		if not engaged then ns.debug("rings: stick keys on for the fight") end
+		engaged = true
+		keysOn()
+	elseif engaged then
+		restoreAxis()
+		stopWaiting()
+	end
+	if open or held then ns.Remap.Hold(false) end
+end)
+
+-- A Blizzard window takes the pad: an open held ring would keep A, B and the stick keys, and Remap frozen.
+ns.On("FCT_PAD_FREE", function(free)
+	if free or InCombatLockdown() or frame:GetAttribute("ps-mode") ~= "hold" then return end
+	frame:Execute(CLOSE)
+end)
 
 frame:HookScript("OnAttributeChanged", function(_, name, value)
 	if name == "ps-ring" then

@@ -78,7 +78,7 @@ With **Rings** off, a button that holds **Open ring** does nothing. Its cell is 
 
 The controller is drawn in the middle, with one row per button at the window's edges, placed where that button sits on the pad. Each face and D-pad row shows the button's glyph and four cells, one per bar: top, left, right and bottom. At the top of each side are the bumper and trigger rows (and paddle rows, if your pad has paddles), where their roles are set. The focused row draws a gold line to its button on the drawing.
 
-- **Pages:** the header shows **Page 1 of 3**. **L2 / R2** switch pages. You can also focus the page box, press **Cross**, and switch with **D-pad left / right**. If a stance or pet bar replaces a bar on that page, a note says so.
+- **Pages:** the header shows **Page 1 of 3**. **L2 / R2** switch pages. You can also focus the page box, press **Cross** and pick a page from its list. If a stance or pet bar replaces a bar on that page, a note says so.
 - **Each page has its own cells.** A ring, a game action or Jump on a crossbar cell belongs to the page you set it on, so the same button can open a different ring on each page. A page where that cell is empty keeps its own slot. The four first-page face slots (where Jump, Interact, Back and Inspect sit), back paddles and stick presses have no page: their cells are the same on every page.
 - **Cross on a face or D-pad cell** opens the action picker.
 - **Square** clears a cell. **More → Undo** puts back the last clear.
@@ -166,7 +166,7 @@ Two bars of tap buttons on the left and right edges of the screen, for playing t
 - The middle shows your screen with both bars at their real size and place.
 - The edge columns list each bar's buttons, with four cells per button: one per bar (top, left, right, bottom), like the Bindings rows. A tap uses the action for the bar your modifiers have open. An empty cell hides its button on that bar. **Cross** opens the action picker, **Square** clears a cell.
 - **Slots x / 36** counts the hidden action slots (keyboard bars 6-8) your touch buttons and moved actions use. If none is free, a new action still works, but without a live cooldown until one frees up. If your own actions sit on those bars, **Free up slots** next to the counter lists them and, after you confirm, clears them from there (the actions themselves stay in your spellbook, bags and macros).
-- Under them, switch between **Left bar** and **Right bar**, then (**Cross**, then D-pad left / right) change that side's buttons per bar (1–12), button size, spacing, distance from the edge, up / down, opacity, **Shape** (Circle or Square) and **Empty buttons** (Hide or Show).
+- Under them, switch between **Left bar** and **Right bar**, then change that side's settings (sliders: **Cross**, then D-pad left / right; dropdowns: **Cross**, then pick from the list): buttons per bar (1–12), button size, spacing, distance from the edge, up / down, opacity, **Shape** (Circle or Square) and **Empty buttons** (Hide or Show).
 
 Touch buttons look and behave like native crossbar slots, and they work in combat. What each button does is saved per character and per profile, like bindings: a new profile starts with empty buttons, and **Copy profile** copies them. The bars' size, place, shape and On / Show are one setting per character, the same in every profile.
 
@@ -205,7 +205,7 @@ Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rin
   - **Toggle:** **Cross** uses the lit slot. Letting go of the button while aiming uses the slot; with nothing aimed the ring stays open, so you can still aim. **Circle**, a stick press or the ring's button again closes it without using anything.
   - **Hold:** let go of the button to use the slot you aim at. With nothing aimed, the ring just closes.
   - If the stick was already pushed when the ring opened, that slot isn't used until you centre the stick or move it off that slot.
-- While a ring is open the addon turns on the game's stick-as-buttons setting (`GamePadStickAxisButtons`) and puts your own value back when it closes. The other stick works as usual meanwhile: the left stick walks and runs, the right stick moves the camera. The aiming stick is held back after release until it's centred, while you cast or channel what it fired, or for a second at most. Works in combat.
+- While a ring is open the addon turns on the game's stick-as-buttons setting (`GamePadStickAxisButtons`) and puts your own value back when it closes. When a ring or Healer mode sits on one of your buttons, it stays on for the whole of a fight (it can't change mid-fight) and goes back after it; the game's own flyouts keep working meanwhile. If you hold a button your layout moves (say L1 as a bar modifier) when the ring opens out of combat, it stays off: the ring then fires when you let go of its button, not when you let go of the stick. The other stick works as usual meanwhile: the left stick walks and runs, the right stick moves the camera. The aiming stick is held back after release until it's centred, while you cast or channel what it fired, or for a second at most. Works in combat.
 - **Arrow on ring buttons:** every button that opens a ring wears the game's small flyout arrow at its top edge (on the crossbar, in Bindings and on touch buttons); it hides while that ring is open. On by default; untick **Arrow on ring buttons** at the foot of the ring list to turn it off for all your characters.
 - **On a touch button:** a tap opens the ring, a tap on a slot uses it, a tap outside closes it.
 - **With the mouse,** as with the game's own flyouts: move the pointer over a slot of any open ring and it lights up with its tooltip; click it to use it, right-click to close the ring. On a **Hold** ring, letting go of the button with the stick centred uses the slot under the pointer; a pushed stick wins. The pointer counts once you move the mouse, so a cursor resting where the ring opens doesn't aim. Works in combat.
@@ -254,7 +254,7 @@ Small conveniences, on the **Tweaks** tab (the one before Settings). **Each one 
 ### Rumble
 
 - **Rumble on events** turns it on. **Strength** sets how strong every rumble is (10% to 100%); **Triangle** on it plays a Double tap.
-- Each group has its own pattern: Tap, Double tap, Triple tap, Long buzz, Heartbeat, Ramp up, Fade out, or **Off**. **Cross**, then **D-pad left / right** change it, and each change plays the new pattern once. **Triangle** plays it. On the rumble rows Triangle is the test, so More is a row away.
+- Each group has its own pattern: Tap, Double tap, Triple tap, Long buzz, Heartbeat, Ramp up, Fade out, or **Off**. **Cross** opens its list; picking one plays the new pattern once. **Triangle** plays it. On the rumble rows Triangle is the test, so More is a row away.
 
 | Group | Rumbles for | Starts as |
 |---|---|---|
@@ -382,7 +382,7 @@ The **Settings** tab, the last side tab, in the Tweaks tab's look. Hover or focu
 
 | Section | Row | What it does |
 |---|---|---|
-| Profile | This character | The profile this character plays on, with any controller. Cross, then D-pad left / right switch it (out of combat); the bindings and layout change at once. Only this character's profiles are listed. |
+| Profile | This character | The profile this character plays on, with any controller. Cross opens the list of this character's profiles; pick one to switch (out of combat); the bindings and layout change at once. Only this character's profiles are listed. |
 | | Name | This profile's name. **Cross** starts typing (the on-screen keyboard works); Enter keeps it, Escape puts the old one back. Names are unique: a second "Default" becomes "Default 2". |
 | | New profile | An empty profile for this character: the game's layout, no bindings. |
 | | Copy profile | A copy of this profile with its bindings and touch buttons, to change on its own. |

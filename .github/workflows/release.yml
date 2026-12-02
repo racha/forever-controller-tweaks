@@ -4,6 +4,7 @@
 # (addons.wago.io, which lists WoW Forever 1.60.1) when the WAGO_API_TOKEN secret is set and the TOC has '## X-Wago-ID'.
 # The packager reads '## Interface: 16001' as WoW Forever (game version 1.60.1) and the CurseForge
 # project from '## X-Curse-Project-ID'. A tag containing "beta" or "alpha" is uploaded as that type (packager v2.7.0: case-insensitive substring, alpha wins).
+# Nothing is packaged until the specs (tests.yml, Lua 5.1.5 and 5.4) pass for the tagged commit.
 # CHANGELOG.md needs a '## <tag without v> — <date>' heading: not "unreleased", no YYYY-MM-DD placeholder.
 name: Release
 
@@ -15,7 +16,11 @@ permissions:
   contents: write
 
 jobs:
+  specs:
+    uses: ./.github/workflows/tests.yml
+
   release:
+    needs: specs
     runs-on: ubuntu-latest
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}

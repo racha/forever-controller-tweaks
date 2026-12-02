@@ -257,8 +257,17 @@ do
 	check("2: bindings cleared here after a sync are a change, not empty", plan.keep["b:A-R:054c/0ce6"] and not plan.take["b:A-R:054c/0ce6"])
 	plan = Sync.Merge({ tweaks = { a = true } }, { tweaks = R({ a = true }) }, {}, {}, true, true)
 	check("3: equal agrees", plan.agree.tweaks == E({ a = true }) and not plan.conflicts[1])
-	plan = Sync.Merge({ tweaks = { a = 1 } }, { tweaks = R({ a = 2 }) }, { tweaks = E({ a = 1 }) }, { tweaks = 50 }, false, true)
+	plan = Sync.Merge({ tweaks = { a = 1 } }, { tweaks = R({ a = 2 }, 50) }, { tweaks = E({ a = 1 }) }, { tweaks = 50 }, false, true)
 	check("4: L unchanged since the base takes R", plan.take.tweaks and plan.take.tweaks.a == 2 and not plan.both.tweaks)
+	plan = Sync.Merge({ tweaks = { a = 1 } }, { tweaks = R({ a = 0 }, 100) }, { tweaks = E({ a = 1 }) }, { tweaks = 200 }, false, true)
+	check("4: a stale remote (older than this machine's stamp) doesn't revert a newer change", plan.keep.tweaks and not plan.take.tweaks)
+	local CP = "cp:Player-0-Alt"
+	local default = { profiles = { p1 = { name = "Default", roles = {}, face = {} } }, profile = "p1" }
+	local theirs = { profiles = { p1 = { name = "Healer", roles = { L1 = "rightmod" }, face = { bottom = "jump" } } }, profile = "p1" }
+	plan = Sync.Merge({ [CP] = default, tweaks = { a = 1 } }, { [CP] = R(theirs, 100), tweaks = R({ a = 1 }, 100) }, { tweaks = E({ a = 1 }) }, { [CP] = 500, tweaks = 100 }, false, true)
+	check("a fresh Default with no base takes the other computer's profiles outside the first sync", plan.take[CP] and plan.take[CP].profiles.p1.name == "Healer" and not plan.both[CP])
+	plan = Sync.Merge({ [CP] = theirs }, { [CP] = R(default, 600) }, {}, { [CP] = 500 }, false, true)
+	check("real profiles with no base are not a fresh Default: the newer stamp still decides", plan.take[CP] and plan.both[CP])
 	plan = Sync.Merge({ tweaks = { a = 1 } }, { tweaks = R({ a = 2 }, 99) }, { tweaks = E({ a = 2 }) }, { tweaks = 10 }, false, true)
 	check("5: R unchanged since the base keeps L", plan.keep.tweaks and not plan.take.tweaks)
 	plan = Sync.Merge({ tweaks = { a = 1 } }, { tweaks = R({ a = 2 }, 60) }, { tweaks = E({ a = 3 }) }, { tweaks = 50 }, false, true)
@@ -413,6 +422,22 @@ do
 	local E = machine({})
 	E.login()
 	check("Keep mine wrote it out for the others", E.ns.db.tweaks.lightBar == "game", E.ns.db.tweaks.lightBar)
+
+	local off = settingsA()
+	off.tweaks.lightBar = "custom"
+	local F = machine(off)
+	F.login()
+	run(1)
+	check("off: the question waits first", F.ns.Sync.Choice() ~= nil)
+	F.ns.Sync.SetOn(false)
+	check("off: turning sync off drops the question", F.ns.Sync.Choice() == nil and F.ns.Sync.Settled())
+	F.ns.Sync.Choose(true)
+	run(1)
+	check("off: a choice applies nothing", F.ns.db.tweaks.lightBar == "custom")
+	F.ns.Sync.SetOn(true)
+	run(1)
+	check("on again: it asks again", F.ns.Sync.Choice() ~= nil)
+	W.timers, W.tickers = {}, {}
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -1163,6 +1188,143 @@ do
 	loginBefore(A)
 	run(8)
 	check("beta.5 real corrupt after the wait: paused", A.ns.Sync.Status().state == "corrupt", A.ns.Sync.Status().state)
+	account = {}
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- A deleted profile stays deleted on every computer (tombstones)
+
+do
+	account = {}
+	W.timers, W.tickers = {}, {}
+	W.server = W.server + 1000
+	local A = machine(settingsA())
+	A.login()
+	local spare = A.ns.Profile.New("Spare")
+	A.ns.db.chars["Player-0-Ann"].cells[spare] = { FT = { T = { id = "spell:20271", name = "Judgement", icon = "icon-judgement", kind = "spell" } } }
+	A.ns.Sync.Check(true)
+	run(1)
+	local KEY = "b:Player-0-Ann:" .. spare
+	local B = machine({})
+	B.login()
+	run(1)
+	check("delete: B has the spare profile first", B.ns.db.chars["Player-0-Ann"].profiles[spare] and B.ns.db.chars["Player-0-Ann"].cells[spare])
+	W.timers, W.tickers = {}, {}
+	W.server = W.server + 100
+	local A2 = machine(A.db)
+	A2.login()
+	A2.ns.Profile.Forget(spare)
+	A2.ns.Sync.Check(true)
+	run(1)
+	local remote = A2.ns.Sync.ReadRemote()
+	check("delete: A writes a tombstone for the deleted profile's bindings", remote and remote.s[KEY] and remote.s[KEY].d == false and remote.s[KEY].t == W.server)
+	W.timers, W.tickers = {}, {}
+	W.server = W.server + 100
+	local B2 = machine(B.db)
+	B2.login()
+	run(40)
+	local bann = B2.ns.db.chars["Player-0-Ann"]
+	check("delete: gone on B, bindings too, no profile adopted back", bann.profiles[spare] == nil and bann.cells[spare] == nil)
+	remote = B2.ns.Sync.ReadRemote()
+	check("delete: B never writes the bindings back", remote and remote.s[KEY] and remote.s[KEY].d == false)
+	W.timers, W.tickers = {}, {}
+	local A3 = machine(A.db)
+	A3.login()
+	run(1)
+	check("delete: still gone on A", A3.ns.db.chars["Player-0-Ann"].profiles[spare] == nil and A3.ns.db.chars["Player-0-Ann"].cells[spare] == nil)
+
+	-- An older build keeps the deleted profile's bindings while its cp: lost the profile: read as a tombstone.
+	local Sync = A3.ns.Sync
+	local payload = { v = 5, db = 2, at = W.server + 50, s = { ["cp:Player-0-Ann"] = { t = 1, d = { profiles = { p9 = { name = "Main" } }, profile = "p9" } }, [KEY] = { t = 1, d = { FT = { T = "spell:1" } } }, ["b:Player-0-Ann:p9"] = { t = 1, d = { FT = { T = "spell:2" } } } } }
+	account = {}
+	for i, body in ipairs(Sync.Bodies(Sync.Pack(payload), payload.at)) do account[i] = { name = "FCT:Sync " .. i, icon = "x", body = body } end
+	local read = Sync.ReadRemote()
+	check("an older build's orphan bindings read as a tombstone; a live profile's stay", read and read.s[KEY].d == false and type(read.s["b:Player-0-Ann:p9"].d) == "table")
+	local order = { "b:Player-0-Ann:p1", "tb:Player-0-Ann:p1", "tweaks", "cp:Player-0-Ann", "r:Player-0-Ann" }
+	table.sort(order, Sync.PutOrder)
+	check("putAll: rings, then profiles, then the rest", order[1] == "r:Player-0-Ann" and order[2] == "cp:Player-0-Ann" and order[3] == "b:Player-0-Ann:p1", table.concat(order, " "))
+	account = {}
+	W.timers, W.tickers = {}, {}
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Keys this build doesn't know (a newer build's tweaks) survive a round trip through it
+
+do
+	account = {}
+	W.timers, W.tickers = {}, {}
+	local function tweaksOf(known)
+		return { Repair = function(saved)
+			local out = { sellJunk = saved.sellJunk == true, lightBar = saved.lightBar or "default" }
+			if known then out.future = saved.future end
+			return out
+		end, RepairRumbleGroups = function(groups) return groups end, MigrateRumbleStrength = function(value) return value end }
+	end
+	local X = machine({ tweaks = { sellJunk = true, lightBar = "class" } })
+	X.ns.Tweaks = tweaksOf(false)
+	X.login()
+	X.ns.Sync.PutAll({ tweaks = { sellJunk = false, future = 7 } })
+	local db = X.ns.db
+	check("unknown keys: the db holds only what this build knows", db.tweaks.future == nil and db.tweaks.sellJunk == false)
+	check("unknown keys: a key the synced copy left out keeps this machine's value", db.tweaks.lightBar == "class", db.tweaks.lightBar)
+	check("unknown keys: the newer build's key goes out again", X.ns.Sync.Sections(db).tweaks.future == 7)
+	db.tweaks = X.ns.Tweaks.Repair(db.tweaks)
+	check("unknown keys: kept past the load repair", X.ns.Sync.Sections(db).tweaks.future == 7)
+	W.timers, W.tickers = {}, {}
+	local Y = machine(X.db)
+	Y.ns.Tweaks = tweaksOf(true)
+	Y.login()
+	check("unknown keys: an updated build takes the key into its settings", Y.ns.db.tweaks.future == 7 and Y.ns.db.sync.extra.tweaks == nil)
+	W.timers, W.tickers = {}, {}
+	account = {}
+end
+
+---------------------------------------------------------------------------------------------------------------------
+-- Small fixes: a refused edit or create, a synced camera zoom
+
+do
+	account = {}
+	W.timers, W.tickers = {}, {}
+	local A = machine(settingsA())
+	A.login()
+	run(1)
+	local realEdit, realCreate = EditMacro, CreateMacro
+	EditMacro = function() error("refused") end
+	A.ns.db.tweaks.lightBar = "custom"
+	local ok = pcall(A.ns.Sync.Check, true)
+	run(1)
+	check("a refused edit raises no error and stops the write", ok and (remoteTweaks() or {}).lightBar == "class")
+	check("a refused edit leaves the set to go out again", A.ns.Sync.Status().state == "pending", A.ns.Sync.Status().state)
+	EditMacro = realEdit
+	A.ns.Sync.Check(true)
+	run(1)
+	check("the next check writes it", (remoteTweaks() or {}).lightBar == "custom")
+	W.timers, W.tickers = {}, {}
+
+	account = {}
+	CreateMacro = function() return nil end
+	W.lines = {}
+	local B = machine(settingsA())
+	B.login()
+	run(1)
+	CreateMacro = realCreate
+	local said = table.concat(W.lines, "\n")
+	check("a refused create says so, not \"free 0 account macros\"", said:find("didn't make a sync macro") and not said:find("free 0"), said)
+	W.timers, W.tickers = {}, {}
+
+	account = {}
+	local zooms = {}
+	local C = machine({ tweaks = { cameraZoom = 10 } })
+	C.ns.Tweaks = { Repair = function(saved) return { cameraZoom = saved.cameraZoom } end, RepairRumbleGroups = function(g) return g end, MigrateRumbleStrength = function(v) return v end, ZoomTo = function(yards) zooms[#zooms + 1] = yards end }
+	C.login()
+	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 20 } })
+	check("camera zoom: a sync before the login zoom leaves it to that one", #zooms == 0)
+	run(2)
+	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 30 } })
+	check("camera zoom: a synced zoom moves the camera at once", zooms[1] == 30 and #zooms == 1)
+	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 30 } })
+	check("camera zoom: the same zoom doesn't move it again", #zooms == 1)
+	W.timers, W.tickers = {}, {}
 	account = {}
 end
 

@@ -312,6 +312,19 @@ assert(W9.calls.set == sets, "reopened in the settle: still held")
 R9.Hold(false)
 W9.run(1)
 assert(W9.calls.set == sets + 1 and ours(configs9[DS]), "reopened in the settle: re-applied after the last one")
+-- A ring cast pulls the mob: the ring's restore drops our config, then the pull lands inside the settle. Combat start
+-- writes ours anyway (the ring is closed); without combat the settle still waits.
+sets = W9.calls.set
+R9.Hold(true)
+R9.Hold(false)
+configs9[DS] = nil
+W9.run(0.2)
+assert(configs9[DS] == nil and W9.calls.set == sets, "settling: nothing written yet")
+W9.fire("PLAYER_REGEN_DISABLED")
+W9.combat = true
+assert(ours(configs9[DS]) and W9.calls.set == sets + 1, "combat start inside the settle: our config written for the fight")
+W9.combat = false
+W9.run(1)
 -- Without a ring the same change is another addon's, as before.
 configs9[DS] = nil
 W9.fire("GAME_PAD_CONFIGS_CHANGED")
@@ -327,6 +340,7 @@ local applyConfigs = C_GamePad.ApplyConfigs
 C_GamePad.ApplyConfigs = function() error("busy") end
 W10.run()
 assert(W10.said("ours failed %(ApplyConfigs%): .*busy"))
+assert(W10.ns.Remap.State() == "native" and W10.ns.Remap.Outputs() == nil, "a failed write isn't taken as applied")
 C_GamePad.ApplyConfigs = applyConfigs
 local sets10 = W10.calls.set
 W10.run(1.2)
@@ -419,6 +433,16 @@ pad13.rawAxes[8] = 0.9
 assert(Device13.Held() == "LStickX")
 current13.detect, pad13.rawAxes[8] = nil, 0
 GetCVarBool = function() return false end
+
+-- A /reload in combat: our config is still live, so it counts as applied (State, the glyphs' Outputs) until the fight ends.
+local W16 = new()
+W16.login()
+assert(W16.ns.Layout.SetPreset("split"))
+W16.run()
+local W17 = new({ db = W16.copy(W16.ns.db), configs = W16.copy(W16.configs) })
+W17.combat = true
+W17.login()
+assert(ours(W17.configs[DS]) and W17.ns.Remap.State() == "ours" and W17.ns.Remap.Outputs().L1 == "PADRTRIGGER", "reloaded in combat: ours, with its outputs")
 
 -- A ring that never says it closed: its stillOpen check releases the hold, with one chat line.
 local W14 = new()

@@ -212,10 +212,25 @@ function Layout.NativeRoles(swap)
 	return { L1 = swap and "hostile" or "friendly", R1 = swap and "friendly" or "hostile", L2 = "leftmod", R2 = "rightmod" }
 end
 
--- Stored roles are either empty (native) or a full assignment.
-function Layout.Effective(roles, swap)
-	if roles and next(roles) then return Layout.Copy(roles) end
-	return Layout.NativeRoles(swap)
+-- Stored roles are either empty (native) or a full assignment. Roles are the profile's, raw sources the pad's: with
+-- raw (this pad's sources), a role on a paddle this pad doesn't have goes to its native holder, else the first free
+-- shoulder with a source, so it still has an output.
+local SHOULDERS = { "L1", "R1", "L2", "R2" }
+function Layout.Effective(roles, swap, raw)
+	if not (roles and next(roles)) then return Layout.NativeRoles(swap) end
+	local out, native = Layout.Copy(roles), Layout.NativeRoles(swap)
+	for _, phys in ipairs(raw and Layout.PHYSICAL or {}) do
+		local role = out[phys]
+		if role and isPaddle(phys) and not raw[phys] then
+			out[phys] = nil
+			local free
+			for _, other in ipairs(SHOULDERS) do
+				if raw[other] and not out[other] and (not free or native[other] == role) then free = other end
+			end
+			if free then out[free] = role end
+		end
+	end
+	return out
 end
 
 local function normalize(roles, swap)
@@ -258,7 +273,7 @@ end
 -- The native key each physical button outputs under these roles. A button without a raw source isn't remapped, so it
 -- keeps its native key; a paddle without a role keeps PADPADDLEn; a shoulder without a role outputs nothing.
 function Layout.Outputs(raw, roles, swap)
-	local eff, out = Layout.Effective(roles, swap), {}
+	local eff, out = Layout.Effective(roles, swap, raw), {}
 	for _, phys in ipairs(Layout.PHYSICAL) do
 		local role = eff[phys]
 		local key = role and Layout.RoleKey(role, swap) or isPaddle(phys) and Layout.NATIVE_KEY[phys] or NONE
@@ -566,8 +581,8 @@ local function changed()
 end
 
 function Layout.Roles()
-	local entry = current()
-	return Layout.Effective(entry and entry.roles, swapTargets())
+	local entry, device = current()
+	return Layout.Effective(entry and entry.roles, swapTargets(), device and device.raw)
 end
 
 function Layout.Face()

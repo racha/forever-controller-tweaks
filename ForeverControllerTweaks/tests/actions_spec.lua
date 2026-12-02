@@ -291,6 +291,13 @@ Actions.Clear(FIRST + 123)
 Actions.Clear(FIRST)
 check(#account == 0, "both cleared")
 
+-- An FCT: macro the player dragged onto a keyboard bar (1-144) counts as used: kept until it leaves that bar too.
+check(Actions.Assign(FIRST, entry("game:sit")), "assigned")
+bars()[12] = bars()[FIRST]
+check(Actions.Clear(FIRST) and macroNamed("FCT:Sit") and registered("FCT:Sit"), "on keyboard bar 1: kept")
+bars()[12] = nil
+check(Actions.Clear(FIRST) and not macroNamed("FCT:Sit"), "off the keyboard bar too: deleted")
+
 -- Account slots full: character macro; both full: a reason for the dialog.
 for i = 1, MAX_ACCOUNT do account[i] = { name = "user" .. i, body = "" } end
 check(Actions.Assign(FIRST, entry("game:sit")), "account full: assigned")

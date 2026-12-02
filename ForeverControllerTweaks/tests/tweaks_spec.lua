@@ -1477,6 +1477,14 @@ W.advance(6)
 W.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
 W.fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
 check(noticeSays() == "", "a secret name or a plain elite: nothing")
+plates.nameplate7 = { "rare", "Hush", "Creature-7", 30 }
+function UnitCanAttack(_, unit) if unit == "nameplate7" then return SECRET end return true end
+W.fire("NAME_PLATE_UNIT_ADDED", "nameplate7")
+check(noticeSays() == "", "a secret hostility: nothing")
+function UnitCanAttack() return true end
+vignettes.v3 = { atlasName = "VignetteKill", name = "Ghost", objectGUID = "Creature-8", isDead = SECRET }
+W.fire("VIGNETTE_MINIMAP_UPDATED", "v3", true)
+check(noticeSays() == "", "a secret dead flag: nothing")
 W.fire("PLAYER_REGEN_DISABLED")
 W.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
 check(noticeSays() == "", "quiet in a fight")
@@ -1678,6 +1686,27 @@ local eat = ForeverControllerTweaksEatDrink
 check(ns.Actions.TextFor("game:eatdrink") == "/click ForeverControllerTweaksEatDrink" and ns.Actions.TextFor("game:questitem") == "/click ForeverControllerTweaksQuestItem", "picker: both click our own buttons")
 function UnitPowerType() return 0 end
 bags = { [0] = { { itemID = 2001 }, { itemID = 2002 }, { itemID = 2003 }, { itemID = 2004 } } }
+-- Nothing bound: the bags aren't read. The first press scans the skipped pass; so does binding a consumable action.
+do
+	local FOOD_AND_DRINK = "/use [nocombat] item:2002\n/use [nocombat] item:2003"
+	local unboundReads, readUnbound = 0, C_Container.GetContainerItemInfo
+	C_Container.GetContainerItemInfo = function(...) unboundReads = unboundReads + 1 return readUnbound(...) end
+	W.fire("BAG_UPDATE_DELAYED")
+	W.advance(0.05)
+	check(unboundReads == 0 and (eat:GetAttribute("macrotext") or "") == "", "nothing bound: the bags aren't read")
+	eat:Fire("PreClick", "LeftButton", true)
+	check(unboundReads == 4 and eat:GetAttribute("macrotext") == FOOD_AND_DRINK, "the first press scans the skipped pass")
+	W.fire("BAG_UPDATE_DELAYED")
+	W.advance(0.05)
+	check(unboundReads == 4, "still nothing bound: skipped again")
+	local eatChar = ns.Face.CharDB()
+	eatChar.cells = eatChar.cells or {}
+	eatChar.cells.spec = { PAD1 = { B = { id = "game:eatdrink" } } }
+	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
+	W.advance(0.05)
+	check(unboundReads == 8, "Eat & drink bound: the skipped pass runs")
+	C_Container.GetContainerItemInfo = readUnbound
+end
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
 check(eat:GetAttribute("type") == "macro" and eat:GetAttribute("macrotext") == "/use [nocombat] item:2002\n/use [nocombat] item:2003", "the best food (level 15) and drink (level 20): " .. tostring(eat:GetAttribute("macrotext")))
@@ -1776,6 +1805,14 @@ check(map:GetAttribute("typerelease") == nil, "map already open (a lost release)
 map:Fire("PreClick", "RightButton", false)
 check(map:GetAttribute("typerelease") == "click", "a tap toggles")
 mapSpec.visible = false
+W.fire("PLAYER_REGEN_DISABLED")
+W.combat = true
+map:Fire("PreClick", "LeftButton", true)
+check(map:GetAttribute("typerelease") == nil, "in combat: a press toggles, its release does nothing")
+W.combat = false
+W.fire("PLAYER_REGEN_ENABLED")
+map:Fire("PreClick", "LeftButton", true)
+check(map:GetAttribute("typerelease") == "click", "out of combat: a peek again")
 
 -- Track nearest quest: the nearest, then the next nearest.
 quests = { { questID = 21, title = "Far" }, { questID = 22, title = "Near" }, { questID = 23, title = "Mid" }, { questID = 24, isHeader = true } }

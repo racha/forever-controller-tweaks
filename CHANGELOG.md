@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.5.5-rc.1-beta — 2026-12-02
+
+### Fixed: a fight pulled by a ring cast lost your layout
+- Casting from a ring at a mob, so the cast starts the fight, could leave the whole fight on the game's default layout: moved modifiers and targeting didn't work until it ended. Your layout is now set at the pull every time.
+- A ring still open when a fight starts (a Toggle ring left up, a healer ring aiming) closes first, so the layout can be set.
+- Holding a moved button (say L1 as a bar modifier) as a fight ends no longer leaves that bar stuck: the stick setting goes back once you let go.
+- A ring opened while another is held closes the first; only the button that opened a ring fires it.
+- A ring closes when a game window (bags, map) or our window takes the controller.
+- Playing on keyboard, the rings never touch the stick setting.
+- A back paddle given a modifier falls back to the normal trigger on a pad without paddles.
+- `/fct status` and the button glyphs stay right after a `/reload` in a fight.
+
+### Fixed: sync
+- An older copy on the other computer can no longer undo a newer change made here.
+- A character played with sync off no longer replaces its profiles on the other computer with an empty Default.
+- A deleted profile stays deleted on every computer.
+- A setting added by a newer version is kept when an older version syncs.
+- The first-sync question has a **Later** button, and turning sync off drops it.
+- Settings → Sync shows how many of the 20 sync macros it uses.
+
+### Fixed: the on-screen keyboard in chat
+- An erased line forgets its `/w name` (or other channel), so the next line goes to the chat box's own channel.
+- A line the game didn't send stays in the keyboard instead of vanishing.
+- A suggestion taken in the middle of a line keeps the words after the cursor, with no double space.
+- Words with accents count as one word, and the first stick flick after reopening always types.
+
+### Fixed: smaller things
+- A Controller Tweaks macro dragged onto a keyboard action bar is no longer deleted.
+- **Peek map** in a fight: a press opens or closes the map (the hold-to-peek works out of combat).
+- **Undo** after clearing a cell puts the action back on the page it came from.
+- The bags are only scanned for potions and food while one of those actions is bound.
+
 ## 1.5.5-beta.5 — 2026-12-02
 
 ### Changed: our crossbar icons look like the game's own

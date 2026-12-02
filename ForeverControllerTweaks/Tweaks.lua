@@ -1075,7 +1075,7 @@ ns.On("VIGNETTE_MINIMAP_UPDATED", function(guid, onMinimap)
 	if not (onMinimap and on("rareAlert") and C_VignetteInfo) then return end
 	local info = call(C_VignetteInfo.GetVignetteInfo, guid)
 	local kind = info and not secret(info.atlasName) and RARE_ATLAS[info.atlasName]
-	if not kind or info.isDead then return end
+	if not kind or secret(info.isDead) or info.isDead then return end
 	local key = not secret(info.objectGUID) and info.objectGUID or not secret(guid) and guid or nil
 	rareSeen(key, name(info.name), kind)
 end)
@@ -1085,7 +1085,9 @@ ns.On("NAME_PLATE_UNIT_ADDED", function(unit)
 	local kind = call(UnitClassification, unit)
 	if secret(kind) or kind ~= "rare" and kind ~= "rareelite" then return end
 	local label, guid, level = call(UnitName, unit), call(UnitGUID, unit), call(UnitLevel, unit)
-	if secret(label) or secret(guid) or not guid or call(UnitIsDead, unit) or not call(UnitCanAttack, "player", unit) then return end
+	if secret(label) or secret(guid) or not guid then return end
+	local dead, enemy = call(UnitIsDead, unit), call(UnitCanAttack, "player", unit)
+	if secret(dead) or secret(enemy) or dead or not enemy then return end
 	rareSeen(guid, label, kind, not secret(level) and level and level > 0 and level or "??")
 end)
 
