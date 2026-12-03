@@ -226,7 +226,7 @@ function READ.names(s)
 		name = filled(plain(name))
 		if not name then return end
 		local short, home = name:match("^([^-]+)-(.+)$")
-		if home == realm then name = short end
+		if home and home == realm then name = short end
 		if name ~= s.me and not seen[name] then list[#list + 1], seen[name] = { name = name, tag = tag }, true end
 	end
 	for i = 1, s.group == "raid" and s.size or 0 do add(api("GetRaidRosterInfo", i), "Group") end

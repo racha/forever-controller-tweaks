@@ -163,7 +163,7 @@ Turn each tweak on in the **Tweaks** tab, try it, then turn it off again. Every 
 
 1. **Rumble:** turn on **Rumble on events**. Cross on **Strength** plays a Double tap; change the strength and press again. Cross on each group's row plays its pattern. Off silences a group.
 2. Trigger a few events: a whisper (twice in quick succession: one rumble), a ready check, a trade request, a level up. Each plays its group's pattern. With **Procs** set to a pattern and not in a group: critical hits on an enemy target rumble, at most once a second; normal hits, and crits while in a group, don't.
-3. **Light bar** (a pad with a light bar, such as a DualSense, not over Steam): Class colour, Custom with each colour, and Combat flash (red in combat). Game default gives the light back.
+3. **Light bar** (a pad with a light bar, such as a DualSense, not over Steam): Class colour, Custom with each colour, Off (the light goes dark), and Combat flash (red in combat, also on Off). Game default gives the light back.
 4. **Battery:** on a wireless pad that reports its charge, the battery button sits on the minimap's ring with the other buttons and shows the charge. Unplug or switch pads: it follows. The low-battery line shows once when the charge drops.
 
 ## L. Next to Controller Forever

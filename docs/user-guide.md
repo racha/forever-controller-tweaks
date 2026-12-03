@@ -276,7 +276,7 @@ Small conveniences, on the **Tweaks** tab (the one before Settings). **Each one 
 - **Low battery warning:** one chat line when the controller's battery runs low.
 - **Battery on the minimap:** a round button on the minimap's ring, next to the others, with the controller's charge. Hidden for pads that don't report one.
 - **Rare nearby alert:** a line on screen and a rumble when a rare is near. Once per rare, never in a fight, on a flight or while dead.
-- **Light bar:** **Game default**, **Class colour** or **Custom**, with **Colour** picking one of 10 colours. **Combat flash** turns the light red while you're in combat. For pads with a light bar, such as the DualSense; Steam may take the light over.
+- **Light bar:** **Game default**, **Class colour**, **Custom** or **Off** (the light goes dark, which saves battery), with **Colour** picking one of 10 colours. **Combat flash** turns the light red while you're in combat. For pads with a light bar, such as the DualSense; Steam may take the light over.
 
 ### Camera
 
@@ -287,7 +287,7 @@ Small conveniences, on the **Tweaks** tab (the one before Settings). **Each one 
 - **Fast loot:** takes all loot at once. Bind-on-pickup items still ask; with full bags only coins are taken.
 - **Pass on unusable rolls:** passes on armour or weapons your class can never use. When it's unsure, you roll.
 - **Upgrade arrows:** a green arrow on gear with a higher item level than what you wear there, in your bags, the loot window and loot rolls.
-- **Wear quest rewards:** after a quest, an upgrade reward gets a card for 10 seconds. Hold the top face button (Triangle) for 1 to 3 seconds to wear it.
+- **Wear quest rewards:** after a quest, an upgrade reward gets a card for 10 seconds. Hold the top face button (Triangle) for a second to wear it, also while the quest window is still open.
 
 ### Group & social
 

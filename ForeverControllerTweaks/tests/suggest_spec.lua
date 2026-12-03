@@ -588,6 +588,13 @@ rows, head = list(settings, "", mailTo)
 assert(head.kind == "names" and show(rows) == "Aria-Stormrage [Whisper] | Pim-Other [Group] | Morwen [Friend] | Hesk [Friend] | Gildor [Guild]", "a name field: people, nearest first, own realm dropped: " .. show(rows))
 assert(show(list(settings, "m", mailTo)) == "Morwen [Friend]" and S.Apply(list(settings, "m", mailTo)[1], "m", 1) == "Morwen", "a name must start with the text")
 assert(show(list(settings, "ari", mailTo)) == "Aria-Stormrage [Whisper]" and #list(settings, "hello ", mailTo) == 0 and settings.suggest.names == nil, "no words, no next word; names are never saved")
+GetNormalizedRealmName = function() return nil end
+world.roster[#world.roster + 1] = "Tarn"
+fire("GUILD_ROSTER_UPDATE")
+assert(find(list(settings, "", mailTo), "Tarn"), "a realm the game doesn't name yet keeps a name with no realm")
+world.roster[#world.roster] = nil
+GetNormalizedRealmName = function() return "Realm" end
+fire("GUILD_ROSTER_UPDATE")
 for _, name in ipairs({ "WhoFrameEditBox", "AddFriendNameEditBox" }) do assert(select(2, list(settings, "", field(name))).kind == "names", name) end
 local popup = { which = "ADD_FRIEND" }
 local popupBox = field("StaticPopup1EditBox", popup)

@@ -975,7 +975,7 @@ check(count("SetLedColor") == 1, "the same colour is not written again")
 W.fire("GAME_PAD_CONNECTED")
 check(count("SetLedColor") == 2, "a controller plugged in gets it again")
 local lightChoices = table.concat(Tweaks.CHOICES.lightBar, " ")
-check(lightChoices == "default class custom", "no Health on the light bar: " .. lightChoices)
+check(lightChoices == "default class custom off", "no Health on the light bar: " .. lightChoices)
 check(Tweaks.Repair({ lightBar = "health" }).lightBar == "custom", "a saved Health becomes Custom, the player's own colour")
 reset()
 W.fire("UNIT_HEALTH", "player")
@@ -1010,6 +1010,19 @@ check(count("ClearLedColor") == 1, "the Gamepad UI going off gives the light bac
 W.gamepadUI = true
 W.fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1)
 Tweaks.Set("lightBar", "default")
+reset()
+Tweaks.Set("lightBar", "off")
+check(count("SetLedColor") == 1 and calls.SetLedColor[1][1] == 0 and calls.SetLedColor[1][2] == 0 and calls.SetLedColor[1][3] == 0, "Off: black")
+Tweaks.Set("lightBar", "off")
+check(count("SetLedColor") == 1, "Off again writes nothing")
+Tweaks.Set("combatFlash", true)
+W.fire("PLAYER_REGEN_DISABLED")
+check(count("SetLedColor") == 2 and calls.SetLedColor[2][1] == 1 and calls.SetLedColor[2][2] == 0, "Off with Combat flash: red in a fight")
+W.fire("PLAYER_REGEN_ENABLED")
+check(count("SetLedColor") == 3 and calls.SetLedColor[3][1] == 0 and calls.SetLedColor[3][3] == 0, "then black again")
+Tweaks.Set("combatFlash", false)
+Tweaks.Set("lightBar", "default")
+check(count("ClearLedColor") == 1, "Off back to Game default gives the light back")
 
 -- Batch 2 stubs: rumble, battery, vignettes and name plates, loot, rolls, gear, quests.
 C_GamePad.SetVibration = record("SetVibration")
@@ -1661,23 +1674,47 @@ W.fire("BAG_UPDATE_DELAYED")
 local card
 for _, f in ipairs(W.frames) do if f.offer then card = f end end
 check(card and card.shown and card.name.text == "item:boots" and card.hint.text:find("to wear it"), "the card names the reward")
-local listener
-for _, f in ipairs(W.frames) do if f.scripts.OnGamePadButtonDown and f.scripts.OnGamePadButtonUp and f.parent == UIParent and f.shown and f.propagate == true then listener = f end end
-check(listener, "a pad listener that passes every press on")
-listener:Fire("OnGamePadButtonDown", "PAD4")
-W.advance(0.3)
-listener:Fire("OnGamePadButtonUp", "PAD4")
-check(count("EquipItemByName") == 0 and card.shown, "a tap does nothing here")
-listener:Fire("OnGamePadButtonDown", "PAD4")
-W.advance(1.2)
-listener:Fire("OnGamePadButtonUp", "PAD4")
-check(count("EquipItemByName") == 1 and calls.EquipItemByName[1][1] == "item:boots" and calls.EquipItemByName[1][2] == 8 and not card.shown, "a one-second hold wears it in its slot")
-W.fire("QUEST_COMPLETE")
-W.fire("QUEST_TURNED_IN", 8, 0, 0)
-W.fire("BAG_UPDATE_DELAYED")
-check(card.shown, "offered again for the next quest")
-W.fire("PLAYER_REGEN_DISABLED")
-check(not card.shown and not listener.shown, "combat hides it")
+-- Y is read each frame, never taken (a quest window may hold the controller), so the card polls IsKeyDown.
+do
+	local heldY
+	function IsKeyDown(key) return heldY and key == "PAD4" end
+	local function offerAgain(quest)
+		W.fire("QUEST_COMPLETE")
+		W.fire("QUEST_TURNED_IN", quest, 0, 0)
+		W.fire("BAG_UPDATE_DELAYED")
+	end
+	heldY = true
+	W.advance(0.5)
+	heldY = false
+	W.advance(0.1)
+	check(count("EquipItemByName") == 0 and card.shown, "released at half a second: not worn")
+	heldY = true
+	W.advance(1.2)
+	check(count("EquipItemByName") == 1 and calls.EquipItemByName[1][1] == "item:boots" and calls.EquipItemByName[1][2] == 8 and not card.shown, "a one-second hold wears it in its slot, before the release")
+	heldY = false
+	offerAgain(8)
+	check(card.shown, "offered again for the next quest")
+	heldY = true
+	offerAgain(9)
+	W.advance(1.5)
+	check(count("EquipItemByName") == 1 and card.shown, "a Y held when the card shows doesn't count")
+	heldY = false
+	W.advance(0.1)
+	heldY = true
+	W.advance(1.1)
+	check(count("EquipItemByName") == 2 and not card.shown, "released once, then held: worn")
+	heldY = false
+	offerAgain(10)
+	W.advance(0.1)
+	W.combat = true
+	heldY = true
+	W.advance(1.2)
+	check(count("EquipItemByName") == 2 and not card.shown, "in combat: not worn")
+	heldY, W.combat = false, false
+	offerAgain(11)
+	W.fire("PLAYER_REGEN_DISABLED")
+	check(not card.shown, "combat hides it")
+end
 W.fire("PLAYER_REGEN_ENABLED")
 Tweaks.Set("wearRewards", false)
 

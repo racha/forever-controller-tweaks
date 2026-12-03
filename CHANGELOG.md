@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.6 — 2026-12-03
+
+### New: turn the light bar off
+- **Light bar** has an **Off** choice: the light on a DualSense or DualShock 4 goes dark, which saves battery. **Combat flash** still turns it red in a fight if you leave it on.
+
+### Fixed
+- **Wear quest rewards:** holding Triangle on the card wears the upgrade again, also while the quest window is still open. Hold it for a second; a Triangle already held when the card shows must be let go first.
+- **On-screen keyboard:** a name box (such as Send Mail's **To:**) no longer throws a Lua error when your guild list has names without a realm.
+
 ## 1.5.5 — 2026-12-02
 
 ### New: different rings and actions on each crossbar page

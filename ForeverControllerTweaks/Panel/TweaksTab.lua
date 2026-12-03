@@ -17,7 +17,7 @@ local T = {
 	TEST = "Test", BAGS = "Bags & vendors", NPCS = "Quests & NPCs", SOCIAL = "Group & social", CONTROLLER = "Controller", GEAR = "Loot & gear",
 	RUMBLE = "Rumble", CAMERA = "Camera", YARDS = "%d yd",
 	CHOICES = {
-		lightBar = { default = "Game default", class = "Class colour", custom = "Custom" },
+		lightBar = { default = "Game default", class = "Class colour", custom = "Custom", off = "Off" },
 		-- The stick presses by this pad's own glyph names (L3 / LS).
 		sortKey = setmetatable({ off = "Off" }, { __index = function(_, code) return UI.Name(code) end }),
 		pattern = {
@@ -44,7 +44,7 @@ local T = {
 		acceptRes = { "Accept resurrect and summon", "Out of combat: any resurrection without sickness, and a summon from a friend or guild member, never inside an instance." },
 
 		whisperAlert = { "Whisper alert", "A card with who whispered you and how the message starts. Rumbles too if Rumble is on." },
-		lightBar = { "Light bar", "Your class colour or a colour you pick. Light-bar pads only; Steam may take it over." },
+		lightBar = { "Light bar", "Your class colour, a colour you pick, or off. Light-bar pads only; Steam may take it over." },
 		lightColor = { "Colour", "The light bar's colour when Light bar is Custom." },
 		combatFlash = { "Combat flash", "The light bar turns red while you are in combat." },
 		rumble = { "Rumble on events", "The controller rumbles for the events below, each group with its own pattern." },

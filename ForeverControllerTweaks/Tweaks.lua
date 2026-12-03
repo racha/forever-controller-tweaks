@@ -37,7 +37,7 @@ Tweaks.KEYS = {
 -- cameraZoom: yards, nil until the player moves it; its slider stops at the game's own limit (Tweaks.CameraMax).
 Tweaks.NUMBERS = { rumbleStrength = { 0.1, 1, 0.1, 0.6 }, cameraZoom = { 0, 100, 1, nil } }
 Tweaks.CHOICES = {
-	lightBar = { "default", "class", "custom" },
+	lightBar = { "default", "class", "custom", "off" },
 	lightColor = { "red", "orange", "yellow", "green", "teal", "cyan", "blue", "purple", "pink", "white" },
 	-- The sort bags key: a stick press while the bags are open. Starts on (the first option).
 	sortKey = { "L3", "R3", "off" },
@@ -1334,10 +1334,10 @@ function Tweaks.Refresh()
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- The controller's light bar (DualSense, DualShock 4): the game's own colour, the class colour or a Custom colour;
--- Combat flash is red in a fight. No health colour: the game keeps the player's health secret from addons. The
--- light is written only when its colour changes, and given back to the game (ClearLedColor) only after we set it:
--- when the choice goes back to Game default, the Gamepad UI goes off, and at logout.
+-- The controller's light bar (DualSense, DualShock 4): the game's own colour, the class colour, a Custom colour, or
+-- Off (black, saves the pad's battery); Combat flash is red in a fight. No health colour: the game keeps the player's
+-- health secret from addons. The light is written only when its colour changes, and given back to the game
+-- (ClearLedColor) only after we set it: when the choice goes back to Game default, the Gamepad UI goes off, and at logout.
 
 local lit
 
@@ -1353,6 +1353,7 @@ local function wantedLight()
 	local mode = Tweaks.Get("lightBar")
 	if mode == "class" then return classColour() end
 	if mode == "custom" then return Tweaks.LIGHT[Tweaks.Get("lightColor")] end
+	if mode == "off" then return { 0, 0, 0 } end
 end
 
 -- force: write again although the colour is the same (another controller, or one plugged back in).

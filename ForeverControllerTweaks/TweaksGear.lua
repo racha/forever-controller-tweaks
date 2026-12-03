@@ -235,18 +235,16 @@ end)
 ---------------------------------------------------------------------------------------------------------------------
 -- Wear quest rewards: the quest's reward items are read on QUEST_COMPLETE; after the turn-in, the first of them that
 -- lands in the bags and is an upgrade gets a card for 10 seconds: hold Y a second, out of combat, and it is worn in
--- the place it was compared with. A frame of ours sees the pad presses while the card shows and passes every one on,
--- so a tap of Y still does what Y does.
+-- the place it was compared with. The card reads Y's held state each frame instead of taking pad presses: a quest or
+-- gossip window still holding the controller after the turn-in takes Y before any frame of ours would see it, and
+-- reading never takes it, so a tap of Y still does what Y does.
 
-local WEAR_FOR, WEAR_WAIT, HOLD_MIN, HOLD_MAX = 10, 30, 1, 3
-local rewards, waiting, card, listener
+local WEAR_FOR, WEAR_WAIT, HOLD_MIN = 10, 30, 1
+local rewards, waiting, card
 
 local function wearKey() return ns.UI and ns.UI.KEY and ns.UI.KEY.FT or "PAD4" end
 
-local function hideCard()
-	if card then card:Hide() end
-	if listener then listener:Hide() end
-end
+local function hideCard() if card then card:Hide() end end
 
 local function wear()
 	local offer = card and card:IsShown() and card.offer
@@ -272,18 +270,15 @@ local function buildCard()
 	card.name:SetJustifyH("LEFT")
 	card.hint = card:CreateFontString(nil, "ARTWORK", "GameFontGreen")
 	card.hint:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 10, 2)
-	card:Hide()
-
-	listener = CreateFrame("Frame", nil, UIParent)
-	listener:EnableGamePadButton(true)
-	listener:SetPropagateKeyboardInput(true)
-	listener:SetScript("OnGamePadButtonDown", function(self, key) if key == wearKey() then self.down = GetTime() end end)
-	listener:SetScript("OnGamePadButtonUp", function(self, key)
-		local down = key == wearKey() and self.down
-		self.down = nil
-		if down and GetTime() - down >= HOLD_MIN and GetTime() - down <= HOLD_MAX then wear() end
+	-- down: when Y went down; false while a Y held since the card showed waits for its release.
+	card:SetScript("OnUpdate", function(self)
+		local ok, held = pcall(IsKeyDown, wearKey())
+		if not (ok and held) then self.down = nil return end
+		if self.down == false then return end
+		self.down = self.down or GetTime()
+		if GetTime() - self.down >= HOLD_MIN then wear() end
 	end)
-	listener:Hide()
+	card:Hide()
 end
 
 local function offer(link, slot)
@@ -293,9 +288,8 @@ local function offer(link, slot)
 	card.icon:SetTexture(select(5, call(C_Item.GetItemInfoInstant, link)))
 	card.name:SetText(link)
 	card.hint:SetText(T.WEAR:format(ns.UI and ns.UI.ButtonText("FT", 16) or "Y"))
+	card.down = false
 	card:Show()
-	listener.down = nil
-	listener:Show()
 	C_Timer.After(WEAR_FOR, function() if card.offer and card.offer.link == link then hideCard() end end)
 end
 
