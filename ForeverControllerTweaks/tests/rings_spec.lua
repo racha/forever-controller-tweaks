@@ -1612,6 +1612,62 @@ W.combat = false
 -- Off: the copy goes, the cell is native again; a routed entry keeps its action.
 assert(ns.Face.SetHealer("DU", "T", false))
 check(ns.Face.CellEntry("DU", "T") == nil and dpad.attrs["ps-ring-top-1"] == nil and storage[183], "healer off: the copy is dropped, the slot fires natively again")
+
+-- Healer mode on a native cell is a flag per button, page and spec group, not tied to a spell: the ring casts whatever
+-- the slot holds now, while the game calls it helpful.
+local group, harmful, spellApi = 1, {}, C_Spell
+C_SpecializationInfo = { GetActiveSpecGroup = function() return group end }
+C_Spell = setmetatable({ IsSpellHelpful = function(id) return not harmful[id] end }, { __index = spellApi })
+local function slotTo(spell)
+	storage[183] = { "spell", spell }
+	ns.Fire("ACTIONBAR_SLOT_CHANGED", 183)
+	nextFrame()
+end
+local function specTo(n)
+	group = n
+	ns.Fire("ACTIVE_TALENT_GROUP_CHANGED")
+	nextFrame()
+end
+local function stored()
+	local row = ns.Face.CharDB().cells[ns.Device.Current().key].DU
+	return row and row.T and row.T[1]
+end
+slotTo(635)
+assert(ns.Face.SetHealer("DU", "T", true, 1))
+check(dpad.attrs["ps-ring-top-1"] == "hspell635" and ns.Face.CellEntry("DU", "T").healer and stored().specs[1] == "on" and stored().specs[2] == nil, "spec: Healer mode on in spec 1")
+specTo(2)
+check(dpad.attrs["ps-ring-top-1"] == nil and ns.Face.CellEntry("DU", "T") == nil and stored().specs[1] == "on", "spec: the same spell in spec 2 fires natively, spec 1's flag kept")
+assert(ns.Face.SetHealer("DU", "T", true, 1))
+assert(ns.Face.SetHealerLast("DU", "T", true))
+check(dpad.attrs["ps-ring-top-1"] == "hspell635_last" and stored().specs[2] == "last" and stored().specs[1] == "on", "spec: spec 2 has its own flag and Last target")
+specTo(1)
+check(dpad.attrs["ps-ring-top-1"] == "hspell635" and not ns.Face.CellEntry("DU", "T").healerLast, "spec: back to spec 1, its own flag routes")
+slotTo(133)
+check(dpad.attrs["ps-ring-top-1"] == "hspell133" and ns.Face.CellEntry("DU", "T").id == "spell:133", "spec: a new heal dragged into a flagged slot casts through the healer ring")
+harmful[639] = true
+slotTo(639)
+check(dpad.attrs["ps-ring-top-1"] == nil and ns.Face.CellEntry("DU", "T") == nil and stored().specs[1] == "on", "spec: a damage spell in a flagged slot fires natively, the flag kept")
+check(select(2, ns.Face.SetHealer("DU", "T", true, 1)) == "This button holds a spell you can't cast on your group." and stored().specs[1] == "on", "spec: Healer mode can't go on over a damage spell")
+slotTo(635)
+check(dpad.attrs["ps-ring-top-1"] == "hspell635", "spec: a heal again, the ring again")
+assert(ns.Face.SetHealer("DU", "T", false, 1))
+check(dpad.attrs["ps-ring-top-1"] == nil and stored().specs[1] == nil and stored().specs[2] == "last", "spec: off in spec 1 leaves spec 2's flag")
+W.combat = true
+specTo(2)
+check(dpad.attrs["ps-ring-top-1"] == nil, "spec: a swap in combat waits")
+W.combat = false
+ns.Fire("PLAYER_REGEN_ENABLED")
+check(dpad.attrs["ps-ring-top-1"] == "hspell635_last", "spec: re-routed when combat ends")
+assert(ns.Face.SetHealer("DU", "T", false, 1))
+check(ns.Face.CellEntry("DU", "T") == nil and stored() == nil, "spec: the last flag off drops the entry")
+-- A copy saved before 1.5.7 moves to the spec group active when it is first read.
+ns.Face.CharDB().cells[ns.Device.Current().key].DU = { T = { { id = "spell:635", native = true, healer = true, healerLast = true } } }
+check(ns.Face.CellEntry("DU", "T").healerLast and stored().specs[2] == "last" and stored().specs[1] == nil, "spec: an old copy moves to the active spec")
+specTo(1)
+check(ns.Face.CellEntry("DU", "T") == nil and dpad.attrs["ps-ring-top-1"] == nil, "spec: and only that one")
+ns.Face.CharDB().cells[ns.Device.Current().key].DU = nil
+C_SpecializationInfo, C_Spell, storage[183] = nil, spellApi, { "spell", 133 }
+ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 assert(ns.Face.SetCellEntry("FB", "T", Actions.Find("spell:133")))
 assert(ns.Face.SetHealer("FB", "T", true))
 check(ns.Face.CellEntry("FB", "T").healer and router.attrs["ps-ring-top"] == hid, "healer: a routed spell cell opens the ring")
@@ -1937,7 +1993,7 @@ local db = {
 	ringMarker = "yes",
 	chars = {
 		["Player-0-Bob"] = { cells = { dev = { FB = { T = { id = "ring:9" }, L = { id = "spell:133" } } } }, touch = { bars = { left = { [1] = { T = { id = "ring:7" } } } } }, ringLast = { [1] = { 1, "spell:133" }, [9] = { 1, "spell:1" }, hspell133 = { 2, "spell:133" }, [7] = "bad", x = { 1, "a" }, [2] = { 0.5, "spell:1" } } },
-		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true }, L = { id = "spell:133", healerLast = true }, R = { id = "spell:133", healer = true, healerLast = 1 } } } } },
+		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true, specs = { [1] = "on", [2] = "last", [3] = "x", s = "on" } }, L = { id = "spell:133", healerLast = true, specs = "bad" }, R = { id = "spell:133", healer = true, healerLast = 1 } } } } },
 	},
 }
 local fixes = {}
@@ -1953,6 +2009,7 @@ local bobLast = db.chars["Player-0-Bob"].ringLast
 local cy = db.chars["Player-0-Cy"].cells.dev.DU
 check(db.ringMarker == nil and fixes[1] ~= nil, "repair: a bad ring marker setting is on again")
 check(cy.T.healerLast == true and cy.L.healerLast == nil and cy.R.healerLast == nil, "repair: Last target only true and only in Healer mode")
+check(cy.T.specs[1] == "on" and cy.T.specs[2] == "last" and cy.T.specs[3] == nil and cy.T.specs.s == nil and cy.L.specs == nil, "repair: per spec Healer mode keeps on and last for a numbered group only")
 check(bobLast[1][1] == 1 and bobLast.hspell133 and bobLast[9] == nil and bobLast[7] == nil and bobLast.x == nil and bobLast[2] == nil and db.chars["Player-0-Cy"].ringLast == nil, "repair: last picks of existing and healer rings kept, the rest dropped")
 local s = list[1].slots
 check(s[1].id == "spell:133" and s[1].kind == "spell" and s[2] == nil and s[3] == nil and s[13] == nil and s[4].icon == nil and s[4].name == "item:6948" and next(list[2].slots) == nil, "repair: slots")

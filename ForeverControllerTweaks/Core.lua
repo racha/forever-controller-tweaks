@@ -646,7 +646,7 @@ local HELP = "/fct (or /controllertweaks) opens the settings; so do L2 + R2 + Cr
 	.. " | preset native|split | role <L1 R1 L2 R2 P1-P4> <leftmod rightmod friendly hostile none>"
 	.. " | face <bottom right left top> <interact inspect back jump> | learn <L1 R1 L2 R2 P1-P4>|cancel | reset (the layout)"
 	.. " | whatsnew (what's new in this version; turns it back on) | cleanup (finds duplicate FCT: macros and stray hidden slots and tidies them)"
-	.. " | profile (this character's) | profile <name> (this character plays on it) | sync (status; now, on, off, undo) | export | import | release (gives back every slot and macro before uninstalling) | status | selftest | ringlog | debug on|off | help"
+	.. " | profile (this character's) | profile <name> (this character plays on it) | sync (status; now, on, off, undo) | export | import | release (gives back every slot and macro before uninstalling) | status | selftest | ringlog | debug on|off|show | help"
 
 function ns.commands.help() ns.log(HELP) end
 
@@ -694,13 +694,27 @@ local function watchTaint()
 	if ns.db.options.debug and not taintTicker then taintTicker = C_Timer.NewTicker(TAINT_POLL, taintCheck) end
 end
 
+local SHOW_DEFAULT, SHOW_MAX = 10, 50
+
+-- The log lives in SavedVariables, which a player can't read in game: show prints its newest lines in chat.
+local function showDebug(count)
+	local log = unroll(ns.db.debugLog)
+	if #log == 0 then return ns.log("debug: no lines yet. /fct debug on, do the thing, then /fct debug show.") end
+
+	local n = math.min(math.max(math.floor(tonumber(count) or SHOW_DEFAULT), 1), SHOW_MAX)
+	for i = math.max(1, #log - n + 1), #log do ns.log("debug: " .. log[i]) end
+end
+
 function ns.commands.debug(args)
-	local on = args[1] == "on"
-	if not on and args[1] ~= "off" then return ns.log("debug log is " .. (ns.db.options.debug and "on" or "off")) end
+	local mode = args[1]
+	if mode == "show" then return showDebug(args[2]) end
+
+	local on = mode == "on"
+	if not on and mode ~= "off" then return ns.log("debug log is " .. (ns.db.options.debug and "on" or "off") .. ". /fct debug show prints the last lines.") end
 
 	ns.db.options.debug = on
 	watchTaint()
-	ns.log("debug log " .. (on and "on (ForeverControllerTweaksDB.debugLog)" or "off"))
+	ns.log(on and "debug log on. Do the thing, then /fct debug show." or "debug log off")
 end
 
 ns.On("PLAYER_LOGIN", watchTaint)

@@ -182,7 +182,7 @@ local function settingsA()
 		keyboard = { enabled = true, layout = "ring", dictionary = { hello = 3 }, suggest = { learned = 1 }, blocked = { "box" }, phrases = { anywhere = { "hi all" } } },
 		devices = { ["054c/0ce6"] = { raw = { L1 = 10 }, roles = { L1 = "rightmod" }, face = { bottom = "jump" }, confirmed = true } },
 		chars = { ["Player-0-Ann"] = {
-			cells = { ["054c/0ce6"] = { FB = { R = { id = "spellgroup:Holy Light", name = "Holy Light (Highest Rank)", icon = "icon-holy", kind = "spellgroup", healer = true, healerLast = true } }, DR = { T = { id = "ring:1", name = "Open ring: Ring 1", icon = "icon-judgement", kind = "ring" } } } },
+			cells = { ["054c/0ce6"] = { FB = { R = { id = "spellgroup:Holy Light", name = "Holy Light (Highest Rank)", icon = "icon-holy", kind = "spellgroup", healer = true, healerLast = true, specs = { [2] = "last" } } }, DR = { T = { id = "ring:1", name = "Open ring: Ring 1", icon = "icon-judgement", kind = "ring" } } } },
 			touch = { enabled = true, show = "gamepad", sides = { left = { count = 6 } }, bars = { left = { [1] = { T = { id = "addon:CLICK X:LeftButton", name = "X: Y", icon = "icon-addon", kind = "game" } } } } },
 			ringLast = { [1] = { 1, "spell:20271" } }, shadow = { [180] = { code = "FB", layer = "R", id = "x" } }, macros = { ["FCT:Bags"] = { id = "game:bags" } }, highest = { [5] = { name = "Holy Light", id = 1 } },
 		} },
@@ -307,7 +307,7 @@ do
 	check("no account profiles or controller picks", not Sync.Encode(keys):find("prof:") and s.map == nil)
 	local cells = s["b:Player-0-Ann:054c/0ce6"]
 	local holy = cells.FB.R[1]
-	check("slim entries keep the id and flags, per page", holy.id == "spellgroup:Holy Light" and holy.healer and holy.healerLast and holy.name == nil and holy.kind == nil and cells.FB.R[3].id == holy.id)
+	check("slim entries keep the id and flags, per page", holy.id == "spellgroup:Holy Light" and holy.healer and holy.healerLast and holy.specs[2] == "last" and holy.name == nil and holy.kind == nil and cells.FB.R[3].id == holy.id)
 	check("a plain slim entry is its id", cells.DR.T[2] == "ring:1" and s["r:Player-0-Ann"].list[1].slots[1] == "spell:20271")
 	check("a kind the id doesn't say is kept", s["tb:Player-0-Ann:054c/0ce6"].bars.left[1].T.kind == "game" and s["t:Player-0-Ann"].bars == nil)
 	check("no empty bindings section until it synced once", Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, {})["b:Player-0-X:054c/0ce6"] == nil and Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, { ["b:Player-0-X:054c/0ce6"] = "{}" })["b:Player-0-X:054c/0ce6"] ~= nil)
@@ -333,7 +333,7 @@ B.ns.On("FCT_SYNC_SETTLED", function() settledBefore = B.ns.db.chars and B.ns.db
 B.login()
 local bdb = B.ns.db
 local bcell = bdb.chars["Player-0-Ann"].cells["054c/0ce6"].FB.R[2]
-check("B took the bindings, per page", bcell.id == "spellgroup:Holy Light" and bcell.healer and bcell.healerLast)
+check("B took the bindings, per page", bcell.id == "spellgroup:Holy Light" and bcell.healer and bcell.healerLast and bcell.specs[2] == "last")
 check("the bindings are applied before FCT_SYNC_SETTLED", settledBefore ~= nil)
 check("B rebuilt names and icons from its catalog", bcell.name == "Holy Light" and bcell.icon == "icon-holy" and bcell.kind == "spellgroup", bcell.name)
 check("B took rings, touch, tweaks, keyboard, layout, setup", bdb.chars["Player-0-Ann"].rings.list[1].slots[3].name == "Backpack" and bdb.chars["Player-0-Ann"].touchBars["054c/0ce6"].left[1].T.kind == "game" and bdb.tweaks.lightBar == "class" and bdb.keyboard.phrases.anywhere[1] == "hi all" and bdb.chars["Player-0-Ann"].profiles["054c/0ce6"].roles.L1 == "rightmod" and bdb.devices["054c/0ce6"].roles == nil and bdb.onboarded["054c/0ce6"])
@@ -553,7 +553,7 @@ do
 	check("an export starts FCT5:", text and text:find("^FCT5:"))
 	local plain = C_EncodingUtil.DecodeBase64(text:sub(6))
 	check("no character or realm name in an export", not plain:find("Ann") and not plain:find("Realm"))
-	check("an export holds this profile's bindings and layout, and its name", held.bindings.FB.R[1].healer and held.bindings.FB.R[2].healer and held.layout.roles.L1 == "rightmod" and held.layout.raw == nil and held.layout.name == X.ns.db.chars["Player-0-Ann"].profiles["054c/0ce6"].name)
+	check("an export holds this profile's bindings and layout, and its name", held.bindings.FB.R[1].healer and held.bindings.FB.R[1].specs[2] == "last" and held.bindings.FB.R[2].healer and held.layout.roles.L1 == "rightmod" and held.layout.raw == nil and held.layout.name == X.ns.db.chars["Player-0-Ann"].profiles["054c/0ce6"].name)
 	check("a bad prefix is bad", select(2, X.ns.Sync.ReadExport("hello")) == "bad" and select(2, X.ns.Sync.ReadExport("FCT1:00ZZ")) == "bad")
 	check("a newer export is newer", select(2, X.ns.Sync.ReadExport("FCT6:ABCD")) == "newer")
 	local spaced = text:sub(1, 30) .. "\n  " .. text:sub(31, 300) .. "\t" .. text:sub(301)

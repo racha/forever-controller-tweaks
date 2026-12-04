@@ -216,6 +216,36 @@ mig.slash("selftest")
 assert(mig.said("selftest: taintwatch: InputBindingManager.bindingSetStack by SomeAddon"))
 issecurevariable = nil
 
+-- /fct debug show [n] prints the newest n lines (10, 1..50) in chat, oldest first; on or off; an empty log gives a hint.
+local shown = new({ version = 6, options = {}, devices = {} })
+shown.login()
+local function show(arg)
+	local from = #shown.lines
+	shown.slash("debug show" .. (arg and " " .. arg or ""))
+	local out = {}
+	for i = from + 1, #shown.lines do out[#out + 1] = shown.lines[i]:match("debug: (.*)$") end
+	return out
+end
+local hint = show()
+assert(#hint == 1 and hint[1]:find("no lines yet", 1, true), "empty log: the hint")
+shown.slash("debug on")
+assert(shown.lines[#shown.lines]:find("debug log on. Do the thing, then /fct debug show.", 1, true))
+for i = 1, 12 do shown.ns.debug("step %d", i) end
+local ten = show()
+assert(#ten == 10 and ten[1]:find("step 3$") and ten[10]:find("step 12$"), "newest 10, oldest first")
+local three = show("3")
+assert(#three == 3 and three[1]:find("step 10$") and three[3]:find("step 12$"), "show 3")
+assert(#show("x") == 10, "not a number: 10")
+shown.slash("debug off")
+for i = 13, 600 do shown.ns.db.options.debug = true shown.ns.debug("step %d", i) end
+shown.ns.db.options.debug = false
+assert(#show("999") == 50, "at most 50, and the log reads while off")
+local two = show("2")
+assert(#two == 2 and two[1]:find("step 599$") and two[2]:find("step 600$"), "after the ring wrapped: the two newest, in order")
+assert(#show("0") == 1, "at least 1")
+shown.slash("debug")
+assert(shown.lines[#shown.lines]:find("debug log is off. /fct debug show prints the last lines.", 1, true))
+
 -- 6 (1.5.5): a cell with a crossbar slot holds its entry per page. Every existing one goes to all three pages (a copy
 -- each), in every record and profile; the paddles, stick presses and reserved top-bar face slots stay as they were.
 local ring = { id = "ring:1", name = "Seals", kind = "ring", healer = true }

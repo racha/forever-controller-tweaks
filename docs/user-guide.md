@@ -212,6 +212,7 @@ Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rin
   - **Opening it with the mouse:** click a crossbar button that opens a ring (or one in Healer mode) to open it, as a tap on a touch button does: it stays open until you click a slot, the button again or anywhere outside it. **Compact** opens on that button, **Full** in the middle of the screen. Hover the button for a tooltip with the ring's name (in Healer mode, the spell's). On every crossbar page, in combat too.
 - Slots show cooldowns, charges, range and whether they're usable. Rings are shared by all your characters and use no hidden action slots.
 - `/fct ringlog` prints the last ring events. Add those lines to a ring bug report.
+- `/fct debug on` keeps a debug log; `/fct debug show` prints its newest lines in chat (`/fct debug show 30` for more, up to 50).
 
 ## Healer mode
 
@@ -219,7 +220,7 @@ Any button that holds a heal can open a ring of your group instead: aim at someo
 
 - **Turning it on:** in **Bindings** focus the cell and press **Triangle**: **Healer mode: Off** is the first row in More. Pick it to turn it on, and again to turn it off. In the **Touch** tab it works the same on a touch button. A green cross marks the button in Bindings, in Touch and on your crossbar.
 - **What can use it:** spells, spell groups (Highest Rank) and items. Anything else shows the row in grey, with what the button holds.
-- **A crossbar slot:** turning it on keeps the spell where it is. Healer mode belongs to the page you turned it on, like any cell: the other pages keep their own. Turn it off and the slot casts on your target again.
+- **A crossbar slot:** turning it on keeps the spell where it is, and the ring always casts whatever spell is on that slot. Healer mode belongs to the button, its page and your current spec: the other pages and your other spec keep their own. A damage spell on the slot casts normally; Healer mode comes back when a heal is there again. Turn it off and the slot casts on your target again.
 - **Using it:** hold the button. A small round ring opens on it, with the spell in the middle and 7 places: **You** at the top, then **Party 1** to **Party 4**, **Target** and **Focus**, clockwise. In a raid the party places are your own subgroup. Aim with the right stick on a D-pad button or a paddle, the left stick on a face button. The person you aim at gets the gold border and the game's own tooltip. Let go to cast on them; let go in the middle and nothing is cast.
 - **Who can be picked:** anyone there who can be helped, dead allies too (for a resurrection). An empty place, a hostile target or a missing focus can't be picked, and nothing is cast there.
 - **Each place shows** the portrait, a health ring in the class colour, the role icon, and:
@@ -435,4 +436,4 @@ If the account macros are full, nothing is written (never half a copy) and the w
 | Something was blocked | `/fct selftest`, then report it with `Logs/taint.log` (see CONTRIBUTING) |
 | Everything is wrong | `/fct reset`, or disable the addon and restart |
 
-For bug reports, run `/fct selftest` and include the lines it prints.
+For bug reports, run `/fct selftest` and include the lines it prints. For a problem you can repeat, also type `/fct debug on`, make it happen, then add what `/fct debug show` prints.

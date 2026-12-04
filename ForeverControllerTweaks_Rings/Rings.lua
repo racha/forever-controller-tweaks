@@ -576,6 +576,17 @@ function Rings.Repair(db, fix)
 						entry.healerLast = nil
 						fix("healerLast " .. tostring(code) .. " " .. tostring(layer))
 					end
+					-- A native cell's Healer mode per spec group (Face.lua): specs[group] = "on" or "last".
+					if entry.specs ~= nil and type(entry.specs) ~= "table" then
+						entry.specs = nil
+						fix("healer specs " .. tostring(code) .. " " .. tostring(layer))
+					end
+					for group, mode in pairs(entry.specs or NONE) do
+						if not (type(group) == "number" and (mode == "on" or mode == "last")) then
+							entry.specs[group] = nil
+							fix("healer spec " .. tostring(group) .. " " .. tostring(code) .. " " .. tostring(layer))
+						end
+					end
 				end)
 			end
 			-- A last pick: { slot index, slot id } of a ring that exists, or of a healer ring (its binding decides).

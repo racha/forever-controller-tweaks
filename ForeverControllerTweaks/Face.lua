@@ -472,9 +472,11 @@ local function entryText(entry)
 	return entry and (ns.Actions and ns.Actions.TextFor(entry.id) or entry.text)
 end
 
--- A cell's entry on page (nil for a page-less cell). A paged cell still holding one entry (not expanded yet) has it
--- on every page.
-local function cellAt(list, code, layer, page)
+local storageSlot
+
+-- A cell's stored entry on page (nil for a page-less cell); a native cell's Healer mode flags as stored. A paged cell
+-- still holding one entry (not expanded yet) has it on every page.
+local function storedAt(list, code, layer, page)
 	local row = list and list[code]
 	local value = type(row) == "table" and row[layer]
 	if isEntry(value) then return value end
@@ -482,12 +484,86 @@ local function cellAt(list, code, layer, page)
 	return isEntry(value[page]) and value[page] or nil
 end
 
+-- The active spec group; 1 when the game can't say.
+local function specGroup()
+	local ok, group = pcall(C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup)
+	return ok and not secret(group) and type(group) == "number" and group or 1
+end
+
+-- Healer mode on a native cell (native = true; the game's slot holds the action) is a flag per spec group:
+-- specs[group] = "on", or "last" with Last target. The entry's id, name and icon are the slot's action when it was last
+-- turned on, kept for display and for older versions (which read healer and healerLast); the ring casts whatever the
+-- slot holds now. A copy saved before 1.5.7 has no specs: it moves to the spec group active when it is first read.
+local function specsOf(entry)
+	if type(entry.specs) ~= "table" then entry.specs = { [specGroup()] = entry.healerLast and "last" or "on" } end
+	return entry.specs
+end
+
+local function copySpecs(entry)
+	local out = {}
+	for group, mode in pairs(specsOf(entry)) do out[group] = mode end
+	return out
+end
+
+-- A native cell's live action can open the healer ring: a kind Healer mode takes (Rings.HealerAllowed), and for a
+-- spell, one the game calls helpful, so a damage spell dragged into a flagged slot fires natively.
+local function healerFits(found)
+	if not (found and ns.Rings and ns.Rings.HealerAllowed(found)) then return false end
+	if not isSpell(found.id) then return true end
+
+	local name = found.id:match("^%a+:(.+)$")
+	local ok, helpful = pcall(C_Spell and C_Spell.IsSpellHelpful, tonumber(name) or name)
+	return not ok or secret(helpful) or helpful ~= false
+end
+
+-- views[entry] = { slot action id, spec mode, view or false }: Glyphs reads cells many times a second and Find walks
+-- the catalog. Dropped on layout and catalog changes.
+local WEAK = { __mode = "k" }
+local views = setmetatable({}, WEAK)
+
+-- What a native cell reads as now: an entry for the slot's live action with healer (and healerLast) from the active
+-- spec group's flag; nil when the flag is off or the live action can't open the healer ring (the slot fires natively).
+local function nativeView(entry, code, layer, page)
+	local mode = page and specsOf(entry)[specGroup()]
+	if not mode then return nil end
+	local slot = storageSlot(code, layer, page)
+	local id = slot and ns.Actions.CurrentId(slot)
+	if not id or secret(id) then return nil end
+
+	local seen = views[entry]
+	if seen and seen[1] == id and seen[2] == mode then return seen[3] or nil end
+	local found = ns.Actions.Find(id)
+	local view = healerFits(found) and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true, healer = true, healerLast = mode == "last" or nil }
+	views[entry] = { id, mode, view or false }
+	return view or nil
+end
+
+-- A cell's entry on page, as everything reads it (routing, Face.CellEntry for the panel and glyphs, SetHealerLast): a
+-- native cell reads as its live view.
+local function cellAt(list, code, layer, page)
+	local entry = storedAt(list, code, layer, page)
+	if entry and entry.native then return nativeView(entry, code, layer, page) end
+	return entry
+end
+
+-- What every native cell routes now; a slot or spec change that alters it re-routes (the slot events below).
+local routedLive = ""
+local function liveKey(list)
+	local parts = {}
+	Cells.EachCell(list, function(code, layer, entry, page)
+		local view = entry.native and nativeView(entry, code, layer, page)
+		if view then parts[#parts + 1] = code .. layer .. tostring(page) .. view.id .. (view.healerLast and "+" or "") end
+	end)
+	table.sort(parts)
+	return table.concat(parts, " ")
+end
+
 -- Sets a cell's entry on page (ignored for a page-less cell); the other pages keep theirs.
 local function setCell(list, code, layer, page, entry)
 	local row = list[code] or {}
 	if Cells.Paged(code, layer) then
 		local pages = {}
-		for p = 1, pageCount() do pages[p] = cellAt(list, code, layer, p) end
+		for p = 1, pageCount() do pages[p] = storedAt(list, code, layer, p) end
 		pages[page] = entry
 		entry = next(pages) and pages or nil
 	end
@@ -546,7 +622,7 @@ local BAR_INDEX = { T = 1, L = 2, R = 3, B = 4 }
 
 -- A cell's storage slot on a crossbar page; nil for the reserved top-bar face slots, the paddles, or without the
 -- Gamepad action bars.
-local function storageSlot(code, layer, page)
+function storageSlot(code, layer, page)
 	local util = GamepadActionBarBindingUtil
 	local storage = util and util.GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID
 	if not storage or NO_SLOT[code] or (layer == "T" and CODE_POS[code]) then return end
@@ -611,10 +687,34 @@ function Face.SetCellEntry(code, layer, entry, page)
 	return true
 end
 
--- Healer mode on a cell (Rings.HealerRing): its entry gets healer = true and the cell opens a ring of the group. A cell
--- without an entry copies the spell or item in its crossbar slot on page (default 1) as an entry with native = true,
--- and that slot stays as it is: Off drops the copy, so the slot fires natively again. A paged cell changes on that
--- page only. Fires FCT_LAYOUT_CHANGED("layout").
+-- Healer mode on a native cell (its crossbar slot on page fires the action): turns the active spec group's flag on or
+-- off; the slot stays as it is. On needs a slot action the healer ring can cast; the last flag off drops the entry.
+local function setNativeHealer(list, code, layer, page, entry, on)
+	local group = specGroup()
+	if not on and not (entry and specsOf(entry)[group]) then return true end
+	local slot = page and storageSlot(code, layer, page)
+	local id = slot and ns.Actions.CurrentId(slot)
+	local found = id and not secret(id) and ns.Actions.Find(id)
+	if on then
+		local ok, err = ns.Rings.HealerAllowed(found or nil)
+		if not ok then return nil, err end
+		if not healerFits(found) then return nil, "This button holds a spell you can't cast on your group." end
+	end
+
+	local new, specs = {}, entry and copySpecs(entry) or {}
+	for key, value in pairs(entry or NONE) do new[key] = value end
+	specs[group] = on and (specs[group] or "on") or nil
+	if on then new.id, new.name, new.icon, new.kind = found.id, found.name, found.icon, ns.Actions.KindOf(found) end
+	new.native, new.healer, new.specs = true, true, specs
+	if on then new.healerLast = specs[group] == "last" or nil end
+	setCell(list, code, layer, page, next(specs) and new or nil)
+	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
+	return true
+end
+
+-- Healer mode on a cell (Rings.HealerRing): the cell opens a ring of the group. A routed entry gets healer = true. A
+-- cell without one (or a native one) is native: its crossbar slot on page (default 1) keeps its action and Healer mode
+-- is a flag per spec group (setNativeHealer). A paged cell changes on that page only. Fires FCT_LAYOUT_CHANGED("layout").
 function Face.SetHealer(code, layer, on, page)
 	if InCombatLockdown() then return nil, "out of combat only" end
 	if not (CODE_KEY[code] and CELL_LAYER[layer]) then return nil, "unknown cell " .. tostring(code) .. " " .. tostring(layer) end
@@ -623,13 +723,8 @@ function Face.SetHealer(code, layer, on, page)
 	if not list then return nil, "no controller found" end
 
 	page = editPage(code, layer, page)
-	local entry = cellAt(list, code, layer, page)
-	if not entry and not on then return true end
-	if not entry then
-		local slot = page and storageSlot(code, layer, page)
-		local found = slot and ns.Actions.Find(ns.Actions.CurrentId(slot) or "")
-		entry = found and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true }
-	end
+	local entry = storedAt(list, code, layer, page)
+	if not entry or entry.native then return setNativeHealer(list, code, layer, page, entry, on) end
 	if on then
 		local ok, err = ns.Rings.HealerAllowed(entry)
 		if not ok then return nil, err end
@@ -639,25 +734,28 @@ function Face.SetHealer(code, layer, on, page)
 	for key, value in pairs(entry) do new[key] = value end
 	new.healer = on or nil
 	if not on then new.healerLast = nil end
-	if new.native and not on then new = nil end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
 end
 
 -- A Healer mode cell's middle (design/1.5.0.md 6): on, letting go in the middle casts on the place it last healed
--- (healerLast = true); off, nothing. Only on a cell in Healer mode, on page (default 1) for a paged cell. Fires
--- FCT_LAYOUT_CHANGED("layout").
+-- (healerLast = true; a native cell's active spec group "last"); off, nothing. Only on a cell in Healer mode now, on
+-- page (default 1) for a paged cell. Fires FCT_LAYOUT_CHANGED("layout").
 function Face.SetHealerLast(code, layer, on, page)
 	if InCombatLockdown() then return nil, "out of combat only" end
 	local list = cells(true)
 	page = editPage(code, layer, page)
-	local entry = cellAt(list, code, layer, page)
-	if not (entry and entry.healer) then return nil, "Healer mode is off on this button." end
+	local shown = cellAt(list, code, layer, page)
+	if not (shown and shown.healer) then return nil, "Healer mode is off on this button." end
 
-	local new = {}
+	local entry, new = storedAt(list, code, layer, page), {}
 	for key, value in pairs(entry) do new[key] = value end
 	new.healerLast = on or nil
+	if entry.native then
+		new.specs = copySpecs(entry)
+		new.specs[specGroup()] = on and "last" or "on"
+	end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
@@ -1106,7 +1204,7 @@ local function migrateLegacyFace(char)
 					if foreign then ns.log(("your macro %s on page %d (%s, %s bar) isn't one Controller Tweaks wrote, so it was left as is. To route %s there, pick it again in the Bindings window (/fct)."):format(foreign, page, CODE_KEY[code], CELL_LAYER[layer], foreign:sub(4))) end
 				end
 				if oldID and legacy[oldID] then
-					setCell(list, code, layer, page, cellAt(list, code, layer, page) or faceEntry(oldID))
+					setCell(list, code, layer, page, storedAt(list, code, layer, page) or faceEntry(oldID))
 					changed = true
 					if not Actions.Clear(slot) then legacyLeft[slot] = true end
 					ns.debug("face: %s on page %d moved from a macro slot to a routed cell %s/%s", oldID, page, code, layer)
@@ -1141,6 +1239,7 @@ local function applyNow(ignorePanel)
 	local face, actionBars = Layout.Face(), bars()
 	local known = cells()
 	local list = known or {}
+	routedLive = liveKey(list)
 	local ready = ns.Active() and (not sameFace(face) or next(list)) and actionBars and button(actionBars, "topBar", 5)
 	local enabled = ready and (ignorePanel or not ns.panelOpen)
 	local mods, unresolved, parts, short = modifierIndexes(), {}, {}, {}
@@ -1378,7 +1477,10 @@ function ns.commands.debug(args)
 end
 
 -- Registered before the refresh handlers below, so they read the new cells.
-local function dropCells() cellCache = nil end
+local function dropCells()
+	cellCache = nil
+	views = setmetatable({}, WEAK)
+end
 ns.On("PLAYER_ENTERING_WORLD", dropCells)
 ns.On("FCT_LAYOUT_CHANGED", dropCells)
 ns.On("FCT_ACTIVE_CHANGED", dropCells)
@@ -1394,6 +1496,7 @@ ns.On("FCT_COMBAT_START", function() if ns.padFree() then apply(true) end end)
 ns.On("FCT_PAD_FREE", function(free) if free then refresh() end end)
 -- Actions.lua clears its spellbook cache first, then sends this.
 ns.On("FCT_CATALOG_CHANGED", function(event)
+	views = setmetatable({}, WEAK)
 	local list = ns.Actions.TEXT_EVENTS[event] and cells()
 	if list and next(list) then refresh() end
 end)
@@ -1401,3 +1504,26 @@ ns.On("GAMEPAD_STANCE_BAR_OVERRIDE_CHANGED", refresh)
 ns.On("GAMEPAD_POSSESS_BAR_OVERRIDE_CHANGED", refresh)
 -- "remap" only reports which config is applied; the router reads native key names either way.
 ns.On("FCT_LAYOUT_CHANGED", function(reason) if reason ~= "remap" then refresh() end end)
+
+-- A spec swap or a dragged spell changes what a native Healer mode cell casts, or whether it opens the ring at all:
+-- re-route through the layout path when it does, once per frame, and in combat when it ends.
+local slotsQueued, slotsAfterCombat
+local function slotsChanged()
+	slotsQueued = nil
+	if InCombatLockdown() then
+		slotsAfterCombat = true
+		return
+	end
+
+	slotsAfterCombat = nil
+	local list = cells()
+	if list and liveKey(list) ~= routedLive then ns.Fire("FCT_LAYOUT_CHANGED", "layout") end
+end
+for _, event in ipairs({ "ACTIONBAR_SLOT_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+	ns.On(event, function()
+		if slotsQueued then return end
+		slotsQueued = true
+		C_Timer.After(0, slotsChanged)
+	end)
+end
+ns.On("PLAYER_REGEN_ENABLED", function() if slotsAfterCombat then slotsChanged() end end)

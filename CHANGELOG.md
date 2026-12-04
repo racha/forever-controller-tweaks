@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.7-beta.1 — 2026-12-04
+
+### Fixed: Healer mode and specs
+- Healer mode on a crossbar slot is saved per button and per spec. A button includes its modifier and page, so **Cross** in Restoration and **Cross** in Balance each keep their own setting, and so do **L2 + Cross** and the rest.
+- It always uses the spell on that slot now. After a spec swap the button no longer shows the green cross or casts the other spec's heal. A damage spell on a Healer mode button casts normally, and Healer mode comes back when a heal is there again.
+- Healer mode you turned on before this version belongs to the spec you're in at your first login. Turn it on once more in your other spec.
+
+### New: debug lines in chat
+- `/fct debug show` prints the newest debug lines in chat (`/fct debug show 30` for more, up to 50), so you can paste them into a bug report. Turn the log on first with `/fct debug on`.
+
 ## 1.5.6 — 2026-12-03
 
 ### New: turn the light bar off
