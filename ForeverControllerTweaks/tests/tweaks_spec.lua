@@ -1718,21 +1718,22 @@ end
 W.fire("PLAYER_REGEN_ENABLED")
 Tweaks.Set("wearRewards", false)
 
--- 21. Eat & drink: our own secure button; the best food and, for mana users, the best drink, written out of combat.
-local eat = ForeverControllerTweaksEatDrink
-check(ns.Actions.TextFor("game:eatdrink") == "/click ForeverControllerTweaksEatDrink" and ns.Actions.TextFor("game:questitem") == "/click ForeverControllerTweaksQuestItem", "picker: both click our own buttons")
+-- 21. Eat & drink: two secure item buttons; the best food and, for mana users, the best drink, written out of combat.
+local eat, drink = ForeverControllerTweaksEatDrink, ForeverControllerTweaksEatDrink2
+local function eats() return tostring(eat:GetAttribute("item")) .. " " .. tostring(drink:GetAttribute("item")) end
+check(ns.Actions.TextFor("game:eatdrink") == "/click ForeverControllerTweaksEatDrink\n/click ForeverControllerTweaksEatDrink2" and ns.Actions.TextFor("game:questitem") == "/click ForeverControllerTweaksQuestItem", "picker: both click our own buttons")
 function UnitPowerType() return 0 end
 bags = { [0] = { { itemID = 2001 }, { itemID = 2002 }, { itemID = 2003 }, { itemID = 2004 } } }
 -- Nothing bound: the bags aren't read. The first press scans the skipped pass; so does binding a consumable action.
 do
-	local FOOD_AND_DRINK = "/use [nocombat] item:2002\n/use [nocombat] item:2003"
+	local FOOD_AND_DRINK = "item:2002 item:2003"
 	local unboundReads, readUnbound = 0, C_Container.GetContainerItemInfo
 	C_Container.GetContainerItemInfo = function(...) unboundReads = unboundReads + 1 return readUnbound(...) end
 	W.fire("BAG_UPDATE_DELAYED")
 	W.advance(0.05)
-	check(unboundReads == 0 and (eat:GetAttribute("macrotext") or "") == "", "nothing bound: the bags aren't read")
+	check(unboundReads == 0 and eats() == "nil nil", "nothing bound: the bags aren't read")
 	eat:Fire("PreClick", "LeftButton", true)
-	check(unboundReads == 4 and eat:GetAttribute("macrotext") == FOOD_AND_DRINK, "the first press scans the skipped pass")
+	check(unboundReads == 4 and eats() == FOOD_AND_DRINK, "the first press scans the skipped pass")
 	W.fire("BAG_UPDATE_DELAYED")
 	W.advance(0.05)
 	check(unboundReads == 4, "still nothing bound: skipped again")
@@ -1746,14 +1747,17 @@ do
 end
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
-check(eat:GetAttribute("type") == "macro" and eat:GetAttribute("macrotext") == "/use [nocombat] item:2002\n/use [nocombat] item:2003", "the best food (level 15) and drink (level 20): " .. tostring(eat:GetAttribute("macrotext")))
+check(eat:GetAttribute("type") == "item" and drink:GetAttribute("type") == "item" and eats() == "item:2002 item:2003", "the best food (level 15) and drink (level 20): " .. eats())
+function UnitPowerType() return 0 end
+Gear.RefreshEat({ food = { id = 2009 }, drink = { id = 2009 } })
+check(eats() == "item:2009 nil", "a refreshment that is both: on the food button only")
 function UnitPowerType() return 1 end
 W.fire("BAG_UPDATE_DELAYED")
 W.fire("BAG_UPDATE_DELAYED")
 local bagReads, readSlot = 0, C_Container.GetContainerItemInfo
 C_Container.GetContainerItemInfo = function(...) bagReads = bagReads + 1 return readSlot(...) end
 W.advance(0.05)
-check(eat:GetAttribute("macrotext") == "/use [nocombat] item:2002", "no mana: food only")
+check(eats() == "item:2002 nil", "no mana: food only")
 check(bagReads == 4, "a burst of bag events: one pass over the bags for every kind: " .. bagReads)
 W.combat = true
 bags = {}
@@ -1761,10 +1765,10 @@ bagReads = 0
 W.fire("BAG_UPDATE_DELAYED")
 W.fire("QUEST_LOG_UPDATE")
 W.advance(0.05)
-check(eat:GetAttribute("macrotext") == "/use [nocombat] item:2002" and bagReads == 0, "in combat nothing is scanned or written")
+check(eats() == "item:2002 nil" and bagReads == 0, "in combat nothing is scanned or written")
 W.combat = false
 W.fire("PLAYER_REGEN_ENABLED")
-check(eat:GetAttribute("macrotext") == "", "after combat it is: nothing to eat")
+check(eats() == "nil nil", "after combat it is: nothing to eat")
 reset()
 eat:Fire("PreClick")
 check(said("no food or drink"), "and a press says so")
@@ -1784,21 +1788,30 @@ C_SuperTrack = { GetSuperTrackedQuestID = function() return tracked end }
 function GetQuestLogSpecialItemInfo(i) return questItems[i] end
 W.fire("QUEST_LOG_UPDATE")
 W.advance(0.05)
-check(ForeverControllerTweaksQuestItem:GetAttribute("macrotext") == "/use item:5004", "the nearest quest's item")
+check(ForeverControllerTweaksQuestItem:GetAttribute("type") == "item" and ForeverControllerTweaksQuestItem:GetAttribute("item") == "item:5004", "the nearest quest's item")
 tracked = 13
 W.fire("SUPER_TRACKING_CHANGED")
 W.advance(0.05)
-check(ForeverControllerTweaksQuestItem:GetAttribute("macrotext") == "/use item:5003", "the super-tracked quest's item first")
+check(ForeverControllerTweaksQuestItem:GetAttribute("item") == "item:5003", "the super-tracked quest's item first")
 questItems = {}
 W.fire("QUEST_LOG_UPDATE")
 W.advance(0.05)
-check(ForeverControllerTweaksQuestItem:GetAttribute("macrotext") == "", "none: empty")
+check(ForeverControllerTweaksQuestItem:GetAttribute("item") == nil, "none: empty")
 
 -- Batch 4: picker actions.
 local function text(id) return ns.Actions.TextFor(id) end
 check(text("game:cancel") == "/stopcasting\n/stopspelltarget\n/cleartarget" and text("game:readycheck") == "/readycheck" and text("game:pull") == "/countdown 5", "Cancel, Ready check and Pull countdown: secure macro text")
 for _, id in ipairs({ "healpotion", "manapotion", "grenade", "tracknearest", "marknext", "minimapzoom" }) do
 	check(text("game:" .. id) and text("game:" .. id):find("^/click ForeverControllerTweaks"), id .. ": clicks our own button")
+end
+-- The game drops a macro's /click of a button that runs another macro: no button a game action clicks is a macro.
+for _, category in ipairs(ns.Actions.Catalog()) do
+	for _, entry in ipairs(category.entries) do
+		for name in (entry.kind == "game" and entry.payload.text or ""):gmatch("/click (%S+)") do
+			local target = _G[name]
+			check(not (target and target.GetAttribute) or target:GetAttribute("type") ~= "macro", entry.id .. ": " .. name .. " runs no macro text")
+		end
+	end
 end
 local lookEntry, mapEntry = ns.Actions.Find("hold:lookbehind"), ns.Actions.Find("hold:peekmap")
 check(lookEntry and lookEntry.kind == "hold" and mapEntry and mapEntry.category == "Windows", "the hold actions are in the picker")
@@ -1873,13 +1886,14 @@ local function markPress()
 	if setfenv then setfenv(fn, env) end
 	fn(mark, "LeftButton", true)
 	fn(mark, "LeftButton", false)
-	return mark:GetAttribute("macrotext")
+	return mark:GetAttribute("marker")
 end
-check(mark.wrap and markPress() == "/tm 8" and markPress() == "/tm 7" and markPress() == "/tm 6", "skull, cross, square")
-for _ = 1, 5 do markPress() end
-check(markPress() == "/tm 8", "after star: skull again")
+check(mark:GetAttribute("type") == "raidtarget" and mark:GetAttribute("action") == "set" and mark:GetAttribute("unit") == "target" and mark:GetAttribute("macrotext") == nil, "a raidtarget button, no macro text")
+check(mark.wrap and markPress() == 8 and markPress() == 7 and markPress() == 6, "skull, cross, square")
+for _ = 1, 4 do markPress() end
+check(markPress() == 1 and markPress() == 8, "star, then skull again")
 W.fire("PLAYER_REGEN_ENABLED")
-check(markPress() == "/tm 8", "after combat it starts at skull")
+check(markPress() == 8, "after combat it starts at skull")
 
 -- Potions and grenades: the best of each kind the character can use, in combat too.
 -- { spell, subclass, level, name, class }: 3004 an old trade-goods explosive; 3005 a reagent (no use spell); 3006 a
@@ -1898,14 +1912,18 @@ bags = { [0] = { { itemID = 3001 }, { itemID = 3002 }, { itemID = 3003 }, { item
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
 local buttons = Tweaks.ItemButtons
-check(buttons.heal:GetAttribute("macrotext") == "/use item:3001", "healing: the best one the level allows (not level 25): " .. tostring(buttons.heal:GetAttribute("macrotext")))
-check(buttons.mana:GetAttribute("macrotext") == "/use item:3003" and buttons.grenade:GetAttribute("macrotext") == "/use item:3004", "mana and grenade (not the higher reagent or the quest item named like one)")
+check(buttons.heal:GetAttribute("type") == "item" and buttons.heal:GetAttribute("item") == "item:3001", "healing: the best one the level allows (not level 25): " .. tostring(buttons.heal:GetAttribute("item")))
+check(buttons.mana:GetAttribute("item") == "item:3003" and buttons.grenade:GetAttribute("item") == "item:3004", "mana and grenade (not the higher reagent or the quest item named like one)")
 check(Tweaks.Explosive({ classID = 0, subClassID = 14, name = "Bomb Bot", spell = "Boom" }) and not Tweaks.Explosive({ classID = 12, subClassID = 0, name = "Bomb Crate", spell = "Throw" }) and not Tweaks.Explosive({ classID = 7, subClassID = 2, name = "Explosive Charge", spell = "" }), "a grenade: an explosive's class and a use spell, then the name")
 check(buttons.heal:GetAttribute("useOnKeyDown") == false, "acts on the action's /click release")
 bags = {}
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
-check(buttons.heal:GetAttribute("macrotext") == "", "none: nothing happens")
+check(buttons.heal:GetAttribute("item") == nil, "none: nothing happens")
+W.combat = true
+Tweaks.RefreshItems({ heal = { id = 3001 } })
+check(buttons.heal:GetAttribute("item") == nil, "in combat: nothing written")
+W.combat = false
 local function lines(text) local n = 0 for _, line in ipairs(W.log) do if line:find(text, 1, true) then n = n + 1 end end return n end
 W.log = {}
 buttons.heal:Fire("PreClick", "LeftButton", true)
@@ -1931,18 +1949,32 @@ C_Item.RequestLoadItemDataByID = function(item) asked[#asked + 1] = item end
 bags = { [0] = { { itemID = 3008 }, { itemID = 3009 }, { itemID = 3010 }, { itemID = 3011 } } }
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
-check(buttons.heal:GetAttribute("macrotext") == "/use item:3009" and asked[1] == 3008, "not loaded yet: asked for; a Potion by name, not the Healthstone or bandage: " .. tostring(buttons.heal:GetAttribute("macrotext")))
+check(buttons.heal:GetAttribute("item") == "item:3009" and asked[1] == 3008, "not loaded yet: asked for; a Potion by name, not the Healthstone or bandage: " .. tostring(buttons.heal:GetAttribute("item")))
 W.fire("GET_ITEM_INFO_RECEIVED", 4242, true)
 W.advance(0.05)
-check(buttons.heal:GetAttribute("macrotext") == "/use item:3009", "another item's arrival: no rescan")
+check(buttons.heal:GetAttribute("item") == "item:3009", "another item's arrival: no rescan")
 loaded = true
 W.fire("GET_ITEM_INFO_RECEIVED", 3008, true)
 W.advance(0.05)
-check(buttons.heal:GetAttribute("macrotext") == "/use item:3008", "its arrival rescans: " .. tostring(buttons.heal:GetAttribute("macrotext")))
+check(buttons.heal:GetAttribute("item") == "item:3008", "its arrival rescans: " .. tostring(buttons.heal:GetAttribute("item")))
 C_Item.GetItemInfo, C_Item.GetItemSpell, C_Item.RequestLoadItemDataByID = potionInfo, potionSpell, nil
+
+-- Best bandage: by class and subclass (consumable, bandage), the best by required level; a friendly target, else you.
+potions[3012] = { "First Aid", 7, 10, "Silk Bandage" }
+potions[3013] = { "First Aid", 7, 30, "Mageweave Bandage" }
+potions[3014] = { "First Aid", 1, 22, "Bandage Potion" }
+bags = { [0] = { { itemID = 3011 }, { itemID = 3012 }, { itemID = 3013 }, { itemID = 3014 } } }
+W.fire("BAG_UPDATE_DELAYED")
+W.advance(0.05)
+check(buttons.bandage:GetAttribute("type") == "item" and buttons.bandage:GetAttribute("item") == "item:3011", "bandage: the best the level allows, not a potion: " .. tostring(buttons.bandage:GetAttribute("item")))
+check(buttons.bandage.drivers and buttons.bandage.drivers.unit == "[help]target;player", "bandage: a friendly target, else yourself")
+check(ns.Actions.TextFor("game:bandage") == "/click ForeverControllerTweaksBandage", "bandage: the picker clicks our button")
 bags = {}
 W.fire("BAG_UPDATE_DELAYED")
 W.advance(0.05)
+W.log = {}
+buttons.bandage:Fire("PreClick", "LeftButton", false)
+check(buttons.bandage:GetAttribute("item") == nil and lines(Tweaks.ActionsT.NO_BANDAGE) == 1, "bandage: none, and a press says so")
 
 
 -- Minimap zoom: the minimap's own buttons, in until fully in, then out.

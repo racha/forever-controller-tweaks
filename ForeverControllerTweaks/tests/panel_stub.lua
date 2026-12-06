@@ -280,6 +280,7 @@ end
 function Obj:SetAttribute(k, v) self.attrs = self.attrs or {}; self.attrs[k] = v end
 function Obj:GetAttribute(k) return self.attrs and self.attrs[k] end
 function RegisterStateDriver() end
+function RegisterAttributeDriver(frame, attribute, values) frame.drivers = frame.drivers or {}; frame.drivers[attribute] = values end
 function SecureHandlerSetFrameRef() end
 -- catalog stubs
 Enum.SpellBookSpellBank = { Player = 0, Pet = 1 }

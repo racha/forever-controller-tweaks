@@ -8,12 +8,13 @@
 --                       closes it. A tap is a toggle. Nothing is shown or hidden by our own code.
 --   Track nearest quest the nearest quest by distance; again for the next nearest (C_SuperTrack).
 --   Mark next           the next raid mark in kill order (skull, cross, square, moon, triangle, diamond, circle, star)
---                       on the target with /tm, counted in a secure snippet so it works in combat too; back to skull
---                       after combat and when the group changes.
---   Best healing potion, Best mana potion, Best grenade
---                       /use of the best of that kind in the bags (Gear.Best's one pass, see Gear.Dirty), written out
---                       of combat on bag changes and when an item the game hadn't loaded arrives. A press with none
---                       says so in chat, out of combat.
+--                       on the target: a secure raidtarget button whose marker a secure snippet steps, so it works in
+--                       combat too; back to skull after combat and when the group changes.
+--   Best healing potion, Best mana potion, Best grenade, Best bandage
+--                       a secure item button holding the best of that kind in the bags (Gear.Best's one pass, see
+--                       Gear.Dirty), written out of combat on bag changes and when an item the game hadn't loaded
+--                       arrives. A press with none says so in chat, out of combat. A bandage goes on a friendly
+--                       target, else on yourself (an attribute driver, so in combat too).
 --   Minimap zoom        our secure button clicks the minimap's own zoom-in button, then zoom-out once fully in, and
 --                       back. Blizzard's button does the zooming; nothing of the minimap is written here.
 --   Zoom in, Zoom out   the camera one step on the press (CameraZoomIn/Out); held, it keeps moving (MoveViewIn/
@@ -30,6 +31,7 @@ local T = {
 	NO_HEAL = "Best healing potion: no healing potion in your bags for your level.",
 	NO_MANA = "Best mana potion: no mana potion in your bags for your level.",
 	NO_GRENADE = "Best grenade: no grenade in your bags for your level.",
+	NO_BANDAGE = "Best bandage: no bandage in your bags for your level.",
 }
 Tweaks.ActionsT = T
 
@@ -124,18 +126,21 @@ local track = CreateFrame("Button", "ForeverControllerTweaksTrackQuest", UIParen
 track:SetScript("OnClick", function() Tweaks.TrackNearest() end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Mark next: the snippet steps the mark on each release (the action's /click) before the macro runs.
+-- Mark next: the snippet steps the mark on each release (the action's /click) before the button sets it.
 
 local MARK_SNIPPET = [[
 	if down then return end
 	local i = self:GetAttribute("fct-next") or 1
-	self:SetAttribute("macrotext", "/tm " .. (9 - i))
+	self:SetAttribute("marker", 9 - i)
 	self:SetAttribute("fct-next", i % 8 + 1)
 ]]
 local markHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
 local mark = Gear.SecureButton("ForeverControllerTweaksMarkNext")
+mark:SetAttribute("type", "raidtarget")
+mark:SetAttribute("action", "set")
+mark:SetAttribute("unit", "target")
 mark:SetAttribute("fct-next", 1)
-mark:SetAttribute("macrotext", "/tm 8")
+mark:SetAttribute("marker", 8)
 markHeader:WrapScript(mark, "OnClick", MARK_SNIPPET)
 
 local function markFromSkull() if not InCombatLockdown() then mark:SetAttribute("fct-next", 1) end end
@@ -149,7 +154,7 @@ ns.On("GROUP_ROSTER_UPDATE", markFromSkull)
 
 local ITEM_CLASS, SUBCLASS = Enum and Enum.ItemClass or {}, Enum and Enum.ItemConsumableSubclass or {}
 local CONSUMABLE, TRADE_GOODS = ITEM_CLASS.Consumable or 0, ITEM_CLASS.Tradegoods or 7
-local POTION = SUBCLASS.Potion or 1
+local POTION, BANDAGE = SUBCLASS.Potion or 1, SUBCLASS.Bandage or 7
 -- Where explosives are filed: the consumables' "Explosives and Devices" (Generic 0) and Device (14), and the old
 -- trade goods' Explosives (2). A grenade also has a use spell, which the reagents that share a name lack.
 local EXPLOSIVE = { [CONSUMABLE] = { [SUBCLASS.Generic or 0] = true, [SUBCLASS.Device or 14] = true }, [TRADE_GOODS] = { [2] = true } }
@@ -171,24 +176,27 @@ function Tweaks.Explosive(item)
 	end
 	return false
 end
-local KINDS = { heal = potionOf("Heal"), mana = potionOf("Mana"), grenade = Tweaks.Explosive }
+local function bandage(item) return item.classID == CONSUMABLE and item.subClassID == BANDAGE end
+local KINDS = { heal = potionOf("Heal"), mana = potionOf("Mana"), grenade = Tweaks.Explosive, bandage = bandage }
 for kind, fits in pairs(KINDS) do Gear.KINDS[kind] = fits end
 local items = {
 	heal = Gear.SecureButton("ForeverControllerTweaksHealPotion"),
 	mana = Gear.SecureButton("ForeverControllerTweaksManaPotion"),
 	grenade = Gear.SecureButton("ForeverControllerTweaksGrenade"),
+	bandage = Gear.SecureButton("ForeverControllerTweaksBandage"),
 }
 Tweaks.ItemButtons = items
-local NONE = { heal = T.NO_HEAL, mana = T.NO_MANA, grenade = T.NO_GRENADE }
+RegisterAttributeDriver(items.bandage, "unit", "[help]target;player")
+local NONE = { heal = T.NO_HEAL, mana = T.NO_MANA, grenade = T.NO_GRENADE, bandage = T.NO_BANDAGE }
 for kind, button in pairs(items) do
 	button:SetScript("PreClick", function(self, _, down)
 		Gear.ScanSkipped()
-		if not down and (self.text or "") == "" and not InCombatLockdown() then ns.log(NONE[kind]) end
+		if not down and (self.item or "") == "" and not InCombatLockdown() then ns.log(NONE[kind]) end
 	end)
 end
 
 function Tweaks.RefreshItems(best)
-	for kind, button in pairs(items) do Gear.SetText(button, best[kind] and "/use item:" .. best[kind].id or "") end
+	for kind, button in pairs(items) do Gear.SetItem(button, best[kind] and best[kind].id) end
 end
 Gear.ON_BEST[#Gear.ON_BEST + 1] = function(best) Tweaks.RefreshItems(best) end
 

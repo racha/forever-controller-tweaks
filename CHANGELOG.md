@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.7-beta.2 — 2026-12-06
+
+### Fixed: the built-in item actions
+- **Best healing potion**, **Best mana potion**, **Best grenade**, **Quest item**, **Eat & drink** and **Mark next** work again, from the crossbar, a remapped button, a ring and a touch button. A game change had silently stopped them.
+- **Eat & drink** already on your bars is updated at your next login.
+
+### New: Best bandage
+- **Best bandage** (Combat) uses your best bandage on your friendly target, else on yourself. Works in combat.
+
 ## 1.5.7-beta.1 — 2026-12-04
 
 ### Fixed: Healer mode and specs

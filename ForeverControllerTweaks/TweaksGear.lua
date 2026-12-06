@@ -1,7 +1,7 @@
 -- Forever Controller Tweaks "Tweaks", loot and gear: Fast loot, Pass on unusable rolls, Upgrade arrows and Wear
 -- quest rewards (rows of the Tweaks tab), and the picker's Eat & drink and Quest item actions. Tweaks.lua's rules: off
 -- until turned on, only while the Gamepad UI is on, nothing written on a Blizzard frame. The arrows and the reward
--- card are our own frames; the two actions are our own secure buttons whose macro text is written out of combat.
+-- card are our own frames; the two actions are our own secure item buttons whose item is written out of combat.
 --   Gear.CanEver(class, classID, subClassID)  false when the class can never use that kind of gear, true when it can,
 --                                  nil when unsure.
 --   Gear.Upgrade(link)             the inventory slot an item would be an upgrade in, else nil (the rule below).
@@ -329,30 +329,33 @@ end)
 ns.On("PLAYER_REGEN_DISABLED", hideCard)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Picker actions: our own secure buttons, clicked by the action's /click. Their macro text is written out of combat
--- only, and only when it changes; the text itself refuses a fight ([nocombat]).
+-- Picker actions: our own secure item buttons, clicked by the action's /click. Never macro text: the game drops a
+-- macro's /click of a button that runs another macro. The item is written out of combat only, and only when it changes.
 
 -- The picker's /click sends the release only, so the button acts on the release whatever ActionButtonUseKeyDown says.
 local function secureButton(globalName)
 	local button = CreateFrame("Button", globalName, UIParent, "SecureActionButtonTemplate")
-	button:SetAttribute("type", "macro")
+	button:SetAttribute("type", "item")
 	button:SetAttribute("useOnKeyDown", false)
 	button:RegisterForClicks("AnyUp", "AnyDown")
 	return button
 end
 
-local function setText(button, text)
-	if InCombatLockdown() or button.text == text then return end
-	button.text = text
-	button:SetAttribute("macrotext", text)
+-- button.item: the item it uses ("item:<id>"), "" for none (the PreClick's "none" line reads it).
+local function setItem(button, id)
+	local item = id and "item:" .. id or ""
+	if InCombatLockdown() or button.item == item then return end
+	button.item = item
+	button:SetAttribute("item", id and item or nil)
 end
-Gear.SecureButton, Gear.SetText = secureButton, setText
+Gear.SecureButton, Gear.SetItem = secureButton, setItem
 
--- Eat & drink: the best food, and the best drink when the character uses mana: the highest required level the
--- character meets, then the higher item level. Food or drink by the item's spell ("Food", "Drink", "Refreshment").
+-- Eat & drink: the best food on one button, and the best drink on a second when the character uses mana: the highest
+-- required level the character meets, then the higher item level. The action's macro clicks both; the game itself
+-- refuses food in a fight. Food or drink by the item's spell ("Food", "Drink", "Refreshment").
 -- ponytail: the spell names are the English client's; on another language nothing is found and the press says so.
-local eat = secureButton("ForeverControllerTweaksEatDrink")
-Gear.eat = eat
+local eat, drink = secureButton("ForeverControllerTweaksEatDrink"), secureButton("ForeverControllerTweaksEatDrink2")
+Gear.eat, Gear.drink = eat, drink
 
 -- The best bag item of each kind: kinds = { kind = fits(item) }, item = { id, classID, subClassID, name, spell }. Best
 -- is the highest required level the character meets, then the higher item level. One pass serves every kind
@@ -400,15 +403,14 @@ local function usesMana()
 end
 
 function Gear.RefreshEat(best)
-	local lines = {}
-	if best.food then lines[#lines + 1] = "/use [nocombat] item:" .. best.food.id end
-	if best.drink and usesMana() and not (best.food and best.food.id == best.drink.id) then lines[#lines + 1] = "/use [nocombat] item:" .. best.drink.id end
-	setText(eat, table.concat(lines, "\n"))
+	local food, water = best.food, best.drink
+	setItem(eat, food and food.id)
+	setItem(drink, water and usesMana() and not (food and food.id == water.id) and water.id or nil)
 end
 
-eat:SetScript("PreClick", function(self)
+eat:SetScript("PreClick", function()
 	Gear.ScanSkipped()
-	if self.text == "" and not InCombatLockdown() then ns.log(T.NO_FOOD) end
+	if (eat.item or "") == "" and (drink.item or "") == "" and not InCombatLockdown() then ns.log(T.NO_FOOD) end
 end)
 
 -- Quest item: the super-tracked quest's item, else the nearest quest's that has one.
@@ -439,14 +441,11 @@ local function questItemID()
 	return best
 end
 
-function Gear.RefreshQuestItem()
-	local id = questItemID()
-	setText(questItem, id and "/use item:" .. id or "")
-end
+function Gear.RefreshQuestItem() setItem(questItem, questItemID()) end
 
-questItem:SetScript("PreClick", function(self) if self.text == "" and not InCombatLockdown() then ns.log(T.NO_QUEST_ITEM) end end)
+questItem:SetScript("PreClick", function(self) if (self.item or "") == "" and not InCombatLockdown() then ns.log(T.NO_QUEST_ITEM) end end)
 
--- The macro texts are written out of combat only, so nothing is scanned in combat either: a change there marks its
+-- The items are written out of combat only, so nothing is scanned in combat either: a change there marks its
 -- part dirty, and the leaving of combat runs it. Out of combat a burst of events runs once, on the next frame.
 --   Gear.Dirty("bags")   one Gear.Best pass over Gear.KINDS (while one is bound), then every Gear.ON_BEST(best) (Eat & drink, potions).
 --   Gear.Dirty("quest")  the quest item.
@@ -457,7 +456,7 @@ local dirty, queued = {}, false
 -- The bags are scanned only while a consumable action is bound: on a cell, touch button or ring in any of this
 -- character's profiles, or as its registered macro (on a keyboard bar too). A skipped scan runs at the next binding
 -- change, or at the first press of one of these buttons out of combat.
-local CONSUMABLES = { ["game:eatdrink"] = true, ["game:healpotion"] = true, ["game:manapotion"] = true, ["game:grenade"] = true }
+local CONSUMABLES = { ["game:eatdrink"] = true, ["game:healpotion"] = true, ["game:manapotion"] = true, ["game:grenade"] = true, ["game:bandage"] = true }
 local BINDINGS = { "cells", "touchBars", "touch", "rings", "macros" }
 local bound, skipped
 

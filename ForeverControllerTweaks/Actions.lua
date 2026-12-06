@@ -47,8 +47,9 @@ toggleFPS:SetScript("OnClick", function()
 	if ToggleFramerate then ToggleFramerate() end
 end)
 -- Sort bags and Buy a full stack: the same, our own plain buttons running the Tweaks code (Tweaks.lua). A full stack is
--- of the merchant item under the gamepad cursor. Eat & drink and Quest item click our own secure buttons, made in
--- TweaksGear.lua (their macro text changes with the bags and quests).
+-- of the merchant item under the gamepad cursor. Eat & drink (two buttons: food, drink) and Quest item click our own
+-- secure item buttons, made in TweaksGear.lua (their item changes with the bags and quests). A button a game action
+-- clicks never runs macro text: the game drops a macro's /click of a button that runs another macro.
 local sortBags = CreateFrame("Button", "ForeverControllerTweaksSortBags", UIParent)
 sortBags:SetScript("OnClick", function() ns.Tweaks.SortBags() end)
 local buyStack = CreateFrame("Button", "ForeverControllerTweaksBuyStack", UIParent)
@@ -86,6 +87,7 @@ local GAME = {
 	{ "Combat", "cancel", "Cancel (stop cast, ground target, target)", "Spell_Frost_Stun", text = "/stopcasting\n/stopspelltarget\n/cleartarget", short = "Cancel" },
 	{ "Combat", "healpotion", "Best healing potion", "INV_Potion_54", button = "ForeverControllerTweaksHealPotion", short = "HealPotion" },
 	{ "Combat", "manapotion", "Best mana potion", "INV_Potion_76", button = "ForeverControllerTweaksManaPotion", short = "ManaPotion" },
+	{ "Combat", "bandage", "Best bandage", "INV_Misc_Bandage_15", button = "ForeverControllerTweaksBandage", short = "Bandage" },
 	{ "Combat", "grenade", "Best grenade", "INV_Misc_Bomb_08", button = "ForeverControllerTweaksGrenade", short = "Grenade" },
 	{ "Combat", "petattack", "Pet attack", "Ability_GhoulFrenzy", text = "/petattack", short = "PetAttack" },
 	{ "Combat", "petfollow", "Pet follow", "Ability_Tracking", text = "/petfollow", short = "PetFollow" },
@@ -122,7 +124,7 @@ local GAME = {
 	{ "Misc", "fps", "Toggle FPS", "INV_Misc_PocketWatch_01", button = "ForeverControllerTweaksToggleFPS", short = "FPS" },
 	{ "Misc", "sortbags", "Sort bags", "INV_Misc_Bag_10", button = "ForeverControllerTweaksSortBags", short = "SortBags" },
 	{ "Misc", "buystack", "Buy a full stack", "INV_Misc_Coin_02", button = "ForeverControllerTweaksBuyStack", short = "BuyStack" },
-	{ "Misc", "eatdrink", "Eat & drink", "INV_Misc_Food_15", button = "ForeverControllerTweaksEatDrink", short = "EatDrink" },
+	{ "Misc", "eatdrink", "Eat & drink", "INV_Misc_Food_15", button = "ForeverControllerTweaksEatDrink", text = "/click ForeverControllerTweaksEatDrink\n/click ForeverControllerTweaksEatDrink2", short = "EatDrink" },
 	{ "Misc", "questitem", "Quest item", "INV_Misc_Bag_07", button = "ForeverControllerTweaksQuestItem", short = "QuestItem" },
 	{ "Misc", "tracknearest", "Track nearest quest", "INV_Misc_Map_01", button = "ForeverControllerTweaksTrackQuest", short = "TrackQuest" },
 	{ "Misc", "readycheck", "Ready check", "INV_Misc_Note_01", text = "/readycheck", short = "ReadyCheck" },
@@ -1047,7 +1049,7 @@ end
 -- "FCT:Bags 2" and takes another empty slot. Once per login, out of combat with the Gamepad UI on (before the first
 -- slot write, or on entering the world), the provably ours are taken back: a macro named as the addon names a game
 -- action ("FCT:<short>", or that with " 2" to " 9") whose body is word for word one the addon writes for it. Per action
--- one copy is kept (one already on a slot first) and registered; every crossbar storage or bars 6-8 slot holding
+-- one copy is kept (one already on a slot first), its body brought up to the current text, and registered; every crossbar storage or bars 6-8 slot holding
 -- another copy then holds it, and the other copies are deleted, except one also on some other slot (kept, unregistered).
 -- A bars 6-8 slot holding one of them that no shadow record holds goes back to a routed cell or touch button that wants
 -- that action, else is cleared. A name two macros share is never touched: its slots can't be told apart.
@@ -1171,6 +1173,9 @@ function Actions.AdoptLeftovers()
 			local mine = #copy.storage > 0 and 2 or #copy.shadow > 0 and 1 or 0
 			if mine > rank then keeper, rank = copy, mine end
 		end
+		local full = Actions.Find(id)
+		local text = full and full.payload.text
+		if text and trimmed(call(GetMacroBody, keeper.index)) ~= trimmed(text) then EditMacro(keeper.index, nil, nil, text) end
 		local registry = keeper.perChar and character or account
 		if not (registry[keeper.name] and registry[keeper.name].id == id) then
 			adoptMacro(keeper.name, keeper.index, id)

@@ -305,6 +305,7 @@ These are in the action picker for any face, D-pad or paddle cell, touch button 
 |---|---|---|
 | Combat | **Cancel** | Stops a cast, a ground target, and clears your target |
 | Combat | **Best healing potion**, **Best mana potion**, **Best grenade** | Uses the best one in your bags you can use; works in combat |
+| Combat | **Best bandage** | Your best bandage, on your friendly target, else on yourself; works in combat |
 | Movement | **Look behind (hold)** | The camera turns round while you hold the button |
 | Windows | **Peek map (hold)** | The map shows while you hold the button |
 | Targeting | **Mark next** | The next raid mark on your target, in kill order (skull, cross, square…), in combat too; back to skull after combat |

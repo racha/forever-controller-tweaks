@@ -678,6 +678,21 @@ check(registered("FCT:WellMetCas 2") and registered("FCT:WellMetCas 2").id == "a
 check(registered("FCT:Bags") and select(2, macroNamed("FCT:Bags")).body == BAGS .. "\n" and not macroNamed("FCT:Bags 3") and not macroNamed("FCT:Bags 8"), "leftovers: a body with a trailing newline still matches (kept on its slot, the older copies deleted)")
 bars()[FIRST + 21], bars()[FIRST + 24] = nil, nil
 
+-- An older build's body for a game action (Eat & drink's single /click, before it became two item buttons) is taken
+-- back and brought up to the current text, out of combat only.
+new("ForeverControllerTweaksEatDrink")
+local EAT_OLD, EAT = "/click ForeverControllerTweaksEatDrink", entry("game:eatdrink").payload.text
+check(EAT == "/click ForeverControllerTweaksEatDrink\n/click ForeverControllerTweaksEatDrink2", "Eat & drink: clicks the food and the drink button")
+ns.db.macros = {}
+account[#account + 1] = { name = "FCT:EatDrink", body = EAT_OLD }
+bars()[FIRST + 25] = { kind = "macro", macro = account[#account] }
+W.combat = true
+check(A.AdoptLeftovers() == nil and select(2, macroNamed("FCT:EatDrink")).body == EAT_OLD, "stale body: nothing in combat")
+W.combat = false
+A.AdoptLeftovers()
+check(select(2, macroNamed("FCT:EatDrink")).body == EAT and registered("FCT:EatDrink") and registered("FCT:EatDrink").id == "game:eatdrink", "stale body: rewritten to the current text and registered")
+bars()[FIRST + 25] = nil
+
 -- The leak itself: a write that finds no registry entry for its action but an unregistered macro of ours (our name, our
 -- text, the only one of that name) uses and registers it, never "FCT:Sit 2" beside it. A player's macro of our name
 -- with other text is left alone and the next name taken.
