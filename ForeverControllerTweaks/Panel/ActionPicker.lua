@@ -73,9 +73,24 @@ local function holds(entry, id)
 	for _, rank in ipairs(entry.ranks or {}) do if rank.id == id then return true end end
 end
 
+-- A whole-button entry (Auto-run, Actions.WHOLE) isn't offered on a touch button or ring slot, and is greyed with
+-- the reason on a button with crossbar slots (Face.WholeAllowed).
+local function fitted(categories)
+	local out = {}
+	for _, category in ipairs(categories) do
+		local list = {}
+		for _, entry in ipairs(category.entries) do
+			if not ns.Actions.WHOLE[entry.id] or ns.Face.WholeAllowed(state.code) then list[#list + 1] = entry
+			elseif not (state.touch or state.ring) then list[#list + 1] = setmetatable({ disabled = true, note = L.WHOLE_ONLY, why = ns.Actions.WHOLE_NOTE }, { __index = entry }) end
+		end
+		if list[1] then out[#out + 1] = { name = category.name, entries = list } end
+	end
+	return out
+end
+
 -- Focus the current entry: its row, or for a ranked spell its group's row with the ranks page opened on it.
 local function build()
-	state.categories = ns.Actions.Catalog()
+	state.categories = fitted(ns.Actions.Catalog())
 	-- A ring slot can't open another ring.
 	if state.ring then
 		local list = {}
@@ -281,7 +296,7 @@ function Picker.Info()
 	if state.list then spec = { title = entry.name, lines = { entry.detail } }
 	elseif entry and entry.ranks then spec = { title = entry.name, lines = { entry.category, string.format(L.RANKS_TIP, #entry.ranks) } }
 	elseif entry then spec = { title = entry.name, lines = { entry.category, ns.Actions.Describe(entry) } } end
-	if entry and entry.note then spec.lines[#spec.lines + 1] = entry.note end
+	if entry and entry.note then spec.lines[#spec.lines + 1] = entry.why or entry.note end
 	spec.side = state.side
 	UI.Tooltip(frame, spec)
 end

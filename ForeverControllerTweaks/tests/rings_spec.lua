@@ -388,6 +388,7 @@ W.combat = false
 local ringEntry = Actions.Find("ring:" .. heals.id)
 check(ringEntry and ringEntry.kind == "ring" and ringEntry.name == "Open ring: Heals" and ringEntry.category == "Rings", "catalog: the Rings category")
 check(select(2, Rings.SetSlot(heals.id, 2, ringEntry)) == "A ring can't open another ring.", "rings: no ring in a ring")
+check(select(2, Rings.SetSlot(heals.id, 2, { id = "bind:autorun", name = "Auto-run", kind = "bind" })) == ns.Actions.WHOLE_NOTE, "rings: no Auto-run (a whole-button binding) in a ring")
 
 -- Written for the snippets, out of combat.
 local p = "r" .. heals.id
@@ -549,9 +550,39 @@ check(press("PAD2", true) == nil and not ring.shown, "toggle on B: B alone close
 W.combat = false
 assert(ns.Face.SetCellEntry("FR", "T", nil))
 
+-- After a pick: Stay open, a Toggle ring's. Every use fires and the ring stays, aimed back at the middle (the slot the
+-- stick still points at ignored until it moves); B still closes it, and a touch ring still closes on a tap.
+assert(Rings.SetStay(heals.id, true))
+check(ring.attrs[p .. "o"] == true and Rings.Get(heals.id).stay == true, "stay: written for a Toggle ring")
+W.combat = true
+aim(0, 0)
+press("PAD1", true)
+press("PAD1", false)
+aim(90)
+press("PADRSTICKRIGHT", true)
+aim(0, 0)
+check(press("PADRSTICKRIGHT", false) == "spell 639" and ring.shown and ring.attrs["ps-pick"] == nil and W.prio.PAD1, "stay: the stick let go uses the slot, the ring stays with its keys")
+aim(90)
+check(press("PAD1", true) == nil and press("PAD1", false) == "spell 639" and ring.shown and ring.attrs["ps-stale"] == 3, "stay: A fires the slot aimed and stays, that slot ignored until the stick moves")
+check(press("PAD1", true) == nil and press("PAD1", false) == nil and ring.shown, "stay: A again with the stick unmoved fires nothing")
+aim(0, 0)
+check(click(frames.ForeverControllerTweaksRingSlot3, false) == "spell 639" and ring.shown, "stay: a mouse click on a slot fires it and stays")
+check(press("PAD2", true) == nil and not ring.shown and not next(W.prio), "stay: B closes it")
+press("PAD1", true)
+aim(90)
+check(press("PAD1", false) == "spell 639" and ring.shown and W.prio.PAD1.click == "ForeverControllerTweaksRingKey:PAD1", "stay: the opening release with a slot aimed fires it and stays, A the ring's")
+press("PAD2", true)
+aim(0, 0)
+secure(ring.RunAttribute, ring, "_toggle", heals.id)
+check(click(frames.ForeverControllerTweaksRingSlot3, false) == "spell 639" and not ring.shown, "stay: a touch ring still closes on a tap")
+W.combat = false
+
 -- Show Hold for the release orders below: up only while the button is held.
 assert(Rings.SetShow(heals.id, "hold"))
 check(ring.attrs[p .. "h"] == "hold", "secure: Hold written for the snippets")
+check(ring.attrs[p .. "o"] == nil, "stay: never on a Hold ring")
+assert(Rings.SetStay(heals.id, false))
+check(Rings.Get(heals.id).stay == nil, "stay: Close stores nothing")
 
 -- On a routed face cell: hold opens, release fires the slot under the right stick, centred cancels. In combat too.
 check(router.attrs["ps-ring-top"] == heals.id and router.attrs["frameref-rings"] == ring and W.bindings.PAD1, "face: the ring on the router")
@@ -1583,11 +1614,11 @@ secure(ring.RunAttribute, ring, "_close")
 -- Last target (design/1.5.0.md 6): off by default; on, a binding's middle release casts on the place it last healed,
 -- only while that unit can be helped. It remembers the place, per binding and character.
 check(not ns.Face.CellEntry("DU", "T").healerLast and Rings.Healer(hid).middle == "cancel" and ring.attrs[hp .. "m"] == nil, "healer last: off by default")
-check(select(2, ns.Face.SetHealerLast("DD", "T", true)) == "Healer mode is off on this button.", "healer last: only on a button in Healer mode")
+check(select(2, ns.Face.SetHealerMiddle("DD", "T", "last")) == "Healer mode is off on this button.", "healer last: only on a button in Healer mode")
 W.combat = true
-check(select(2, ns.Face.SetHealerLast("DU", "T", true)) == "out of combat only", "healer last: switched out of combat only")
+check(select(2, ns.Face.SetHealerMiddle("DU", "T", "last")) == "out of combat only", "healer last: switched out of combat only")
 W.combat = false
-assert(ns.Face.SetHealerLast("DU", "T", true))
+assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
 local lid = hid .. "_last"
 check(ns.Face.CellEntry("DU", "T").healerLast and dpad.attrs["ps-ring-top-1"] == lid and ring.attrs["r" .. lid .. "m"] == "last" and Rings.Healer(lid).middle == "last", "healer last: the binding's own ring, its middle written")
 W.combat = true
@@ -1603,11 +1634,36 @@ check(Rings.LiveIcon(lid) ~= nil and ns.Face.CellEntry("DU", "T").icon == copy.i
 W.combat = false
 ns.Fire("PLAYER_ENTERING_WORLD")
 check(ring.attrs["r" .. lid .. "l"] == 1, "healer last: the place restored after a reload")
-assert(ns.Face.SetHealerLast("DU", "T", false))
+assert(ns.Face.SetHealerMiddle("DU", "T", "cancel"))
 check(not ns.Face.CellEntry("DU", "T").healerLast and dpad.attrs["ps-ring-top-1"] == hid, "healer last: off again, the plain healer ring")
 W.combat = true
 check(heal() == nil, "healer last: off, the middle casts nothing")
 W.combat = false
+
+-- Yourself: letting go in the middle (and A with nothing aimed) casts on the player, whoever was healed last. A third
+-- middle, kept beside the specs flag ("on") so an older build reads Healer mode on with Cancel.
+do
+	check(select(2, ns.Face.SetHealerMiddle("DU", "T", "both")) == "unknown middle both", "yourself: only cancel, last or self")
+	assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
+	local sid = hid .. "_self"
+	local duRow = ns.Face.CharDB().cells[ns.Device.Current().key].DU.T
+	local duStored = duRow[1] or duRow
+	check(ns.Face.CellEntry("DU", "T").healerMiddle == "self" and dpad.attrs["ps-ring-top-1"] == sid and ring.attrs["r" .. sid .. "m"] == "self" and Rings.Healer(sid).middle == "self", "yourself: the binding's own ring, its middle written")
+	check(not duStored.specs or duStored.specs[1] ~= "self", "yourself: never a specs value an older build would drop")
+	W.combat = true
+	check(heal() == "spell 133" and dpad.attrs.unit == "player" and not ring.shown, "yourself: let go in the middle, cast on you")
+	check(heal(STEP) == "spell 133" and dpad.attrs.unit == "party1" and heal() == "spell 133" and dpad.attrs.unit == "player", "yourself: still you after healing Party 1")
+	aim(0, 0)
+	press("PADDUP", true)
+	check(press("PAD1", true) == nil and press("PAD1", false) == "spell 133" and frames.ForeverControllerTweaksRingKey.attrs.unit == "player" and not ring.shown, "yourself: A with nothing aimed casts on you")
+	press("PADDUP", false)
+	W.combat = false
+	assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
+	check(ns.Face.CellEntry("DU", "T").healerLast and not ns.Face.CellEntry("DU", "T").healerMiddle and dpad.attrs["ps-ring-top-1"] == lid, "yourself: Last target instead clears it")
+	assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
+	assert(ns.Face.SetHealerMiddle("DU", "T", "cancel"))
+	check(not ns.Face.CellEntry("DU", "T").healerMiddle and dpad.attrs["ps-ring-top-1"] == hid, "yourself: Cancel clears it, the plain healer ring")
+end
 
 -- Off: the copy goes, the cell is native again; a routed entry keeps its action.
 assert(ns.Face.SetHealer("DU", "T", false))
@@ -1638,8 +1694,20 @@ check(dpad.attrs["ps-ring-top-1"] == "hspell635" and ns.Face.CellEntry("DU", "T"
 specTo(2)
 check(dpad.attrs["ps-ring-top-1"] == nil and ns.Face.CellEntry("DU", "T") == nil and stored().specs[1] == "on", "spec: the same spell in spec 2 fires natively, spec 1's flag kept")
 assert(ns.Face.SetHealer("DU", "T", true, 1))
-assert(ns.Face.SetHealerLast("DU", "T", true))
+assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
 check(dpad.attrs["ps-ring-top-1"] == "hspell635_last" and stored().specs[2] == "last" and stored().specs[1] == "on", "spec: spec 2 has its own flag and Last target")
+assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
+check(dpad.attrs["ps-ring-top-1"] == "hspell635_self" and stored().specs[2] == "on" and stored().middles[2] == "self" and stored().middles[1] == nil, "spec: Yourself in spec 2, beside its on flag")
+specTo(1)
+check(dpad.attrs["ps-ring-top-1"] == "hspell635", "spec: spec 1 keeps Cancel")
+specTo(2)
+assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
+check(stored().specs[2] == "last" and stored().middles == nil, "spec: Last target again drops Yourself")
+assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
+assert(ns.Face.SetHealer("DU", "T", false, 1))
+check(stored().specs[2] == nil and stored().middles == nil and stored().specs[1] == "on", "spec: Healer mode off drops its Yourself")
+assert(ns.Face.SetHealer("DU", "T", true, 1))
+assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
 specTo(1)
 check(dpad.attrs["ps-ring-top-1"] == "hspell635" and not ns.Face.CellEntry("DU", "T").healerLast, "spec: back to spec 1, its own flag routes")
 slotTo(133)
@@ -1677,7 +1745,7 @@ ns.Fire("PLAYER_REGEN_DISABLED")
 check(W.cvars.GamePadStickAxisButtons == "1" and #W.writes == 1, "healer: a fight starts with the stick keys on")
 ns.Fire("PLAYER_REGEN_ENABLED")
 check(W.cvars.GamePadStickAxisButtons == "0" and #W.writes == 2, "healer: put back when it ends")
-assert(ns.Face.SetHealerLast("FB", "T", true))
+assert(ns.Face.SetHealerMiddle("FB", "T", "last"))
 assert(ns.Face.SetHealer("FB", "T", false))
 check(ns.Face.CellEntry("FB", "T").healerLast == nil, "healer off: Last target goes with it")
 check(ns.Face.CellEntry("FB", "T").id == "spell:133" and not ns.Face.CellEntry("FB", "T").healer and router.attrs["ps-ring-top"] == nil, "healer off: a routed cell keeps its spell")
@@ -1805,7 +1873,7 @@ function Frame:CreateAnimation() return frame(nil, nil, self) end
 ns.UI = ns.UI or { ART = "", Glyph = function(parent) return frame(nil, nil, parent) end }
 SOUNDKIT, RAID_CLASS_COLORS = {}, {}
 local function color() return { GetRGB = function() return 1, 1, 1 end } end
-NORMAL_FONT_COLOR, DISABLED_FONT_COLOR = color(), color()
+NORMAL_FONT_COLOR, DISABLED_FONT_COLOR, HIGHLIGHT_FONT_COLOR = color(), color(), color()
 function UnitExists(unit) return W.units[unit] ~= nil end
 function UnitCanAssist(_, unit) return W.units[unit] == "friend" or W.units[unit] == "dead" end
 function UnitIsDeadOrGhost(unit) return W.units[unit] == "dead" end
@@ -1987,13 +2055,13 @@ check(select(2, Rings.New()):find("most there can be", 1, true), "rings: at most
 -- Repair: bad rings, ids, names, counts, icons and slots, and bindings to rings that are gone.
 local db = {
 	rings = { nextId = "x", list = {
-		[1] = { id = 1, name = "  Heals  ", count = 99, slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} } } },
-		[2] = { id = 1, name = "dup" }, [3] = "junk", x = { id = 5 }, [4] = { id = 7, icon = {}, slots = "no", stick = "up", show = "press", style = "round", middle = "first" },
+		[1] = { id = 1, name = "  Heals  ", count = 99, stay = true, slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} } } },
+		[2] = { id = 1, name = "dup" }, [3] = "junk", x = { id = 5 }, [4] = { id = 7, icon = {}, slots = "no", stick = "up", show = "press", style = "round", middle = "first", stay = "yes" },
 	} },
 	ringMarker = "yes",
 	chars = {
 		["Player-0-Bob"] = { cells = { dev = { FB = { T = { id = "ring:9" }, L = { id = "spell:133" } } } }, touch = { bars = { left = { [1] = { T = { id = "ring:7" } } } } }, ringLast = { [1] = { 1, "spell:133" }, [9] = { 1, "spell:1" }, hspell133 = { 2, "spell:133" }, [7] = "bad", x = { 1, "a" }, [2] = { 0.5, "spell:1" } } },
-		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true, specs = { [1] = "on", [2] = "last", [3] = "x", s = "on" } }, L = { id = "spell:133", healerLast = true, specs = "bad" }, R = { id = "spell:133", healer = true, healerLast = 1 } } } } },
+		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true, healerMiddle = "self", specs = { [1] = "on", [2] = "last", [3] = "x", s = "on" }, middles = { [1] = "self", [2] = "self", [3] = "self", x = "on" } }, B = { id = "spell:133", native = true, healer = true, healerMiddle = "self", specs = { [1] = "on" }, middles = { [2] = "self" } }, L = { id = "spell:133", healerLast = true, specs = "bad" }, R = { id = "spell:133", healer = true, healerLast = 1 } } } } },
 	},
 }
 local fixes = {}
@@ -2005,10 +2073,13 @@ check(list[1].stick == "right" and list[2].stick == "right", "repair: a missing 
 check(list[1].show == "toggle" and list[2].show == "toggle", "repair: a missing or unknown Show is Toggle")
 check(list[1].style == "full" and list[2].style == "full", "repair: a missing or unknown Style is Full")
 check(list[1].middle == "cancel" and list[2].middle == "cancel", "repair: a missing or unknown Middle is Cancel")
+check(list[1].stay == true and list[2].stay == nil, "repair: After a pick is Stay open (true) or Close (nil)")
 local bobLast = db.chars["Player-0-Bob"].ringLast
 local cy = db.chars["Player-0-Cy"].cells.dev.DU
 check(db.ringMarker == nil and fixes[1] ~= nil, "repair: a bad ring marker setting is on again")
 check(cy.T.healerLast == true and cy.L.healerLast == nil and cy.R.healerLast == nil, "repair: Last target only true and only in Healer mode")
+check(cy.T.healerMiddle == nil and cy.B.healerMiddle == "self", "repair: Yourself only in Healer mode and not with Last target")
+check(cy.T.middles[1] == "self" and cy.T.middles[2] == nil and cy.T.middles[3] == nil and cy.T.middles.x == nil and cy.B.middles == nil, "repair: a native Yourself only beside its group's on flag")
 check(cy.T.specs[1] == "on" and cy.T.specs[2] == "last" and cy.T.specs[3] == nil and cy.T.specs.s == nil and cy.L.specs == nil, "repair: per spec Healer mode keeps on and last for a numbered group only")
 check(bobLast[1][1] == 1 and bobLast.hspell133 and bobLast[9] == nil and bobLast[7] == nil and bobLast.x == nil and bobLast[2] == nil and db.chars["Player-0-Cy"].ringLast == nil, "repair: last picks of existing and healer rings kept, the rest dropped")
 local s = list[1].slots
@@ -2021,11 +2092,12 @@ Rings.Repair(clean, function() error("a fresh db needs no repair") end)
 check(clean.rings == nil, "repair: a fresh db gets no account list")
 -- Per character: each record's own list, its bindings checked against it.
 local per = { chars = {
-	["Player-0-Bob"] = { rings = { nextId = "x", list = { { id = 3, name = "Mine", count = 6, slots = {} } } }, cells = { dev = { FB = { T = { id = "ring:3" }, L = { id = "ring:7" } } } }, touchBars = { p1 = { left = { [1] = { T = { id = "ring:7" } } } } } },
+	["Player-0-Bob"] = { rings = { nextId = "x", healerNames = "no", list = { { id = 3, name = "Mine", count = 6, slots = {} } } }, cells = { dev = { FB = { T = { id = "ring:3" }, L = { id = "ring:7" } } } }, touchBars = { p1 = { left = { [1] = { T = { id = "ring:7" } } } } } },
 	["Player-0-Cy"] = { cells = { dev = { DU = { T = { id = "ring:3" } } } } },
 } }
 Rings.Repair(per, function() end)
 local bobPer = per.chars["Player-0-Bob"]
+check(bobPer.rings.healerNames == nil, "repair: the aimed-name switch is false or not there")
 check(bobPer.rings.nextId == 4 and bobPer.cells.dev.FB.T.id == "ring:3" and bobPer.cells.dev.FB.L == nil and bobPer.touchBars.p1.left[1] == nil, "repair: per character, bindings to rings it lacks dropped (touch per profile too)")
 check(per.chars["Player-0-Cy"].cells.dev.DU == nil and per.rings == nil, "repair: a character without rings keeps no ring binding")
 local wide = { rings = { nextId = 2, list = { { id = 1, name = "Wide", count = 12, slots = {} } } } }

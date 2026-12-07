@@ -16,7 +16,13 @@
 -- hover and gamepad focus.
 -- A back paddle has no crossbar slot: only its cells route (a layer without one does nothing), and only while the
 -- paddle has no role, so it still outputs PADPADDLEn. The stick presses (L3, R3) are the same, without roles: bound
--- only while a cell holds an entry, so an unused one keeps its native Auto-run or Ping.
+-- only while a cell holds an entry, so an unused one keeps its native Auto-run or Ping. The touchpad (TP) is the same:
+-- the game sends the right half of a touchpad click as PAD6 (its own Shapes label, Shp_TouchpadR) and the left half
+-- as PADBACK, which stays the game's (Focus UI, Edit Mode, search fields); no controller config is written for it.
+-- Auto-run (a bind entry, Actions.WHOLE) runs only from a key bound to its command, and a binding is the key's on every
+-- bar: no snippet can rebind with the bar, as no restricted code sees a bar modifier change. So it takes the whole
+-- button: one of these without crossbar slots, stored on all four of its cells, and the header binds the key to the
+-- command instead of the router (ps-cmd<i>). The command runs on the press only.
 -- The header owns the bindings and drops them in vehicles, override/possess bars and pet battles, in combat too.
 local _, ns = ...
 local Layout, Cells = ns.Layout, ns.Cells
@@ -26,19 +32,20 @@ local ACTION_SLOT = { interact = 5, inspect = 6, back = 7, jump = 8 }
 -- The game's default bindings (bar slots 1-8), used only when the core binding context can't be read.
 local ASSUMED_SLOT = { PADDLEFT = 1, PADDUP = 2, PADDRIGHT = 3, PADDDOWN = 4, PAD3 = 5, PAD4 = 6, PAD2 = 7, PAD1 = 8 }
 -- Cells use the Bindings grid's ids: row codes (face positions first, in Layout.FACE_POSITIONS order, as the router
--- index; the paddles and stick presses last, so Glyphs' ps-key1..8 stay the crossbar keys) and layers T/L/R/B (top,
+-- index; the paddles, stick presses and touchpad last, so Glyphs' ps-key1..8 stay the crossbar keys) and layers T/L/R/B (top,
 -- left, right, bottom bar).
-local CODES = { "FB", "FR", "FL", "FT", "DU", "DL", "DR", "DD", "P1", "P2", "P3", "P4", "L3", "R3" }
+local CODES = { "FB", "FR", "FL", "FT", "DU", "DL", "DR", "DD", "P1", "P2", "P3", "P4", "L3", "R3", "TP" }
 local CODE_KEY = {
 	FB = "PAD1", FR = "PAD2", FL = "PAD3", FT = "PAD4", DU = "PADDUP", DL = "PADDLEFT", DR = "PADDRIGHT", DD = "PADDDOWN",
-	P1 = "PADPADDLE1", P2 = "PADPADDLE2", P3 = "PADPADDLE3", P4 = "PADPADDLE4", L3 = "PADLSTICK", R3 = "PADRSTICK",
+	P1 = "PADPADDLE1", P2 = "PADPADDLE2", P3 = "PADPADDLE3", P4 = "PADPADDLE4", L3 = "PADLSTICK", R3 = "PADRSTICK", TP = "PAD6",
 }
 local CODE_POS = { FB = "bottom", FR = "right", FL = "left", FT = "top" }
 local POS_CODE = { bottom = "FB", right = "FR", left = "FL", top = "FT" }
-local ROUTER_NAME = { DU = "DpadUp", DL = "DpadLeft", DR = "DpadRight", DD = "DpadDown", P1 = "Paddle1", P2 = "Paddle2", P3 = "Paddle3", P4 = "Paddle4", L3 = "LeftStick", R3 = "RightStick" }
+local ROUTER_NAME = { DU = "DpadUp", DL = "DpadLeft", DR = "DpadRight", DD = "DpadDown", P1 = "Paddle1", P2 = "Paddle2", P3 = "Paddle3", P4 = "Paddle4", L3 = "LeftStick", R3 = "RightStick", TP = "Touchpad" }
 local PADDLES = { P1 = true, P2 = true, P3 = true, P4 = true }
--- Buttons without a crossbar slot: the paddles and the stick presses. Paddle roles (PaddleFree) stay paddle-only.
-local NO_SLOT = { P1 = true, P2 = true, P3 = true, P4 = true, L3 = true, R3 = true }
+-- Buttons without a crossbar slot: the paddles, the stick presses and the touchpad. Paddle roles (PaddleFree) stay
+-- paddle-only.
+local NO_SLOT = { P1 = true, P2 = true, P3 = true, P4 = true, L3 = true, R3 = true, TP = true }
 -- A router's kind for a ring's Dynamic stick (Rings.lua): a face button and R3 aim with the left stick, the rest with
 -- the right one.
 local KIND = { L3 = "lstick", R3 = "rstick" }
@@ -491,18 +498,36 @@ local function specGroup()
 end
 
 -- Healer mode on a native cell (native = true; the game's slot holds the action) is a flag per spec group:
--- specs[group] = "on", or "last" with Last target. The entry's id, name and icon are the slot's action when it was last
--- turned on, kept for display and for older versions (which read healer and healerLast); the ring casts whatever the
--- slot holds now. A copy saved before 1.5.7 has no specs: it moves to the spec group active when it is first read.
+-- specs[group] = "on", or "last" with Last target. Yourself in the middle is "on" there and middles[group] = "self"
+-- beside it: 1.5.7's Repair drops any other specs value, so an older build reads it as on with Cancel. The entry's id,
+-- name and icon are the slot's action when it was last turned on, kept for display and for older versions (which read
+-- healer and healerLast); the ring casts whatever the slot holds now. A copy saved before 1.5.7 has no specs: it moves
+-- to the spec group active when it is first read.
 local function specsOf(entry)
 	if type(entry.specs) ~= "table" then entry.specs = { [specGroup()] = entry.healerLast and "last" or "on" } end
 	return entry.specs
+end
+
+-- A native cell's middle in group: "last", "self" or "cancel"; nil while Healer mode is off there.
+local function nativeMiddle(entry, group)
+	local mode = specsOf(entry)[group]
+	if mode == "last" then return "last" end
+	if not mode then return nil end
+	return type(entry.middles) == "table" and entry.middles[group] == "self" and "self" or "cancel"
 end
 
 local function copySpecs(entry)
 	local out = {}
 	for group, mode in pairs(specsOf(entry)) do out[group] = mode end
 	return out
+end
+
+-- A copy of a native cell's middles with group's set to value (nil clears it); nil when none is left.
+local function middlesWith(entry, group, value)
+	local out = {}
+	for key, middle in pairs(type(entry.middles) == "table" and entry.middles or NONE) do out[key] = middle end
+	out[group] = value
+	return next(out) and out or nil
 end
 
 -- A native cell's live action can open the healer ring: a kind Healer mode takes (Rings.HealerAllowed), and for a
@@ -521,10 +546,11 @@ end
 local WEAK = { __mode = "k" }
 local views = setmetatable({}, WEAK)
 
--- What a native cell reads as now: an entry for the slot's live action with healer (and healerLast) from the active
--- spec group's flag; nil when the flag is off or the live action can't open the healer ring (the slot fires natively).
+-- What a native cell reads as now: an entry for the slot's live action with healer (and healerLast or healerMiddle)
+-- from the active spec group's flag; nil when the flag is off or the live action can't open the healer ring (the slot
+-- fires natively).
 local function nativeView(entry, code, layer, page)
-	local mode = page and specsOf(entry)[specGroup()]
+	local mode = page and nativeMiddle(entry, specGroup())
 	if not mode then return nil end
 	local slot = storageSlot(code, layer, page)
 	local id = slot and ns.Actions.CurrentId(slot)
@@ -533,12 +559,12 @@ local function nativeView(entry, code, layer, page)
 	local seen = views[entry]
 	if seen and seen[1] == id and seen[2] == mode then return seen[3] or nil end
 	local found = ns.Actions.Find(id)
-	local view = healerFits(found) and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true, healer = true, healerLast = mode == "last" or nil }
+	local view = healerFits(found) and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true, healer = true, healerLast = mode == "last" or nil, healerMiddle = mode == "self" and "self" or nil }
 	views[entry] = { id, mode, view or false }
 	return view or nil
 end
 
--- A cell's entry on page, as everything reads it (routing, Face.CellEntry for the panel and glyphs, SetHealerLast): a
+-- A cell's entry on page, as everything reads it (routing, Face.CellEntry for the panel and glyphs, SetHealerMiddle): a
 -- native cell reads as its live view.
 local function cellAt(list, code, layer, page)
 	local entry = storedAt(list, code, layer, page)
@@ -552,7 +578,7 @@ local function liveKey(list)
 	local parts = {}
 	Cells.EachCell(list, function(code, layer, entry, page)
 		local view = entry.native and nativeView(entry, code, layer, page)
-		if view then parts[#parts + 1] = code .. layer .. tostring(page) .. view.id .. (view.healerLast and "+" or "") end
+		if view then parts[#parts + 1] = code .. layer .. tostring(page) .. view.id .. (view.healerLast and "+" or view.healerMiddle and "*" or "") end
 	end)
 	table.sort(parts)
 	return table.concat(parts, " ")
@@ -587,6 +613,18 @@ function Face.Routable(code, layer, entry)
 	if not (CODE_KEY[code] and CELL_LAYER[layer]) then return false end
 	if NO_SLOT[code] or layer == "T" and CODE_POS[code] then return true end
 	return not not (entry and not ns.Actions.SLOT_KINDS[ns.Actions.KindOf(entry)])
+end
+
+-- True when a button can take a whole-button entry (Auto-run): it has no crossbar slots to lose.
+function Face.WholeAllowed(code) return not not NO_SLOT[code] end
+
+-- The command a button's cells hold as a whole-button entry (any cell: a synced copy may hold it on some only), or nil.
+local function wholeCommand(list, code)
+	local row = NO_SLOT[code] and list and list[code]
+	for _, layer in ipairs(type(row) == "table" and CELL_LAYERS or NONE) do
+		local whole = isEntry(row[layer]) and ns.Actions.WHOLE[row[layer].id]
+		if whole then return whole.command end
+	end
 end
 
 -- True when a back paddle carries its cells: it has no role (so it still outputs PADPADDLEn) and this pad has it.
@@ -661,6 +699,8 @@ function Face.SetCellEntry(code, layer, entry, page)
 	-- press, too late to bind the key to it.
 	if entry and entry.disabled then return nil, entry.note end
 	if entry and PADDLES[code] and not Face.PaddleFree(code) then return nil, "this paddle has a role; set its role to None to use it for actions" end
+	local whole = entry and ns.Actions.WHOLE[entry.id]
+	if whole and not NO_SLOT[code] then return nil, ns.Actions.WHOLE_NOTE end
 	local list = cells(true)
 	if not list then return nil, "no controller found" end
 
@@ -682,7 +722,11 @@ function Face.SetCellEntry(code, layer, entry, page)
 		local ok, err = clearUnder(code, layer, page)
 		if not ok then return nil, err end
 	end
-	setCell(list, code, layer, page, new)
+	-- A whole-button entry fills every bar of the button; anything else put there, or clearing, empties them all first.
+	if whole or wholeCommand(list, code) then
+		for _, other in ipairs(CELL_LAYERS) do setCell(list, code, other, nil, whole and new or nil) end
+	end
+	if not whole then setCell(list, code, layer, page, new) end
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
 end
@@ -707,6 +751,7 @@ local function setNativeHealer(list, code, layer, page, entry, on)
 	if on then new.id, new.name, new.icon, new.kind = found.id, found.name, found.icon, ns.Actions.KindOf(found) end
 	new.native, new.healer, new.specs = true, true, specs
 	if on then new.healerLast = specs[group] == "last" or nil end
+	if not on then new.middles = middlesWith(new, group, nil) end
 	setCell(list, code, layer, page, next(specs) and new or nil)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
@@ -733,17 +778,20 @@ function Face.SetHealer(code, layer, on, page)
 	local new = {}
 	for key, value in pairs(entry) do new[key] = value end
 	new.healer = on or nil
-	if not on then new.healerLast = nil end
+	if not on then new.healerLast, new.healerMiddle = nil, nil end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
 end
 
--- A Healer mode cell's middle (design/1.5.0.md 6): on, letting go in the middle casts on the place it last healed
--- (healerLast = true; a native cell's active spec group "last"); off, nothing. Only on a cell in Healer mode now, on
--- page (default 1) for a paged cell. Fires FCT_LAYOUT_CHANGED("layout").
-function Face.SetHealerLast(code, layer, on, page)
+-- A Healer mode cell's middle (design/1.5.0.md 6), what letting go in the middle casts: "cancel" nothing, "last" the
+-- place it last healed (healerLast = true; a native cell's active spec group "last"), "self" the player
+-- (healerMiddle = "self"; a native cell's middles[group]). Only on a cell in Healer mode now, on page (default 1) for a
+-- paged cell. Fires FCT_LAYOUT_CHANGED("layout").
+local MIDDLES = { cancel = true, last = true, self = true }
+function Face.SetHealerMiddle(code, layer, middle, page)
 	if InCombatLockdown() then return nil, "out of combat only" end
+	if not MIDDLES[middle] then return nil, "unknown middle " .. tostring(middle) end
 	local list = cells(true)
 	page = editPage(code, layer, page)
 	local shown = cellAt(list, code, layer, page)
@@ -751,10 +799,14 @@ function Face.SetHealerLast(code, layer, on, page)
 
 	local entry, new = storedAt(list, code, layer, page), {}
 	for key, value in pairs(entry) do new[key] = value end
-	new.healerLast = on or nil
+	new.healerLast = middle == "last" or nil
 	if entry.native then
+		local group = specGroup()
 		new.specs = copySpecs(entry)
-		new.specs[specGroup()] = on and "last" or "on"
+		new.specs[group] = middle == "last" and "last" or "on"
+		new.middles = middlesWith(entry, group, middle == "self" and "self" or nil)
+	else
+		new.healerMiddle = middle == "self" and "self" or nil
 	end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
@@ -780,8 +832,9 @@ local APPLY_SNIPPET = ([[
 		return
 	end
 	for i = 1, %d do
-		local key = self:GetAttribute("ps-key" .. i)
-		if key then self:SetBindingClick(false, key, self:GetAttribute("ps-router" .. i), "LeftButton") end
+		local key, command = self:GetAttribute("ps-key" .. i), self:GetAttribute("ps-cmd" .. i)
+		if key and command then self:SetBinding(false, key, command)
+		elseif key then self:SetBindingClick(false, key, self:GetAttribute("ps-router" .. i), "LeftButton") end
 	end
 ]]):format(#CODES, #CODES)
 -- A state change drops a press in flight, so a later release can't go to the button it was aimed at.
@@ -1262,11 +1315,12 @@ local function applyNow(ignorePanel)
 		local faceMoved = pos and action ~= Layout.NATIVE_FACE[pos]
 		-- A paddle with a role keeps its cells, unrouted and without shadow slots, until it is freed again.
 		local carried = not PADDLES[code] or Face.PaddleFree(code)
+		local command = carried and wholeCommand(list, code)
 		for _, cellLayer in ipairs(CELL_LAYERS) do
 			-- routes[layer][page]: page 0 for a cell without a crossbar slot, one entry for every page.
 			local paged, byPage, keep = Cells.Paged(code, cellLayer), {}, false
 			for page = paged and 1 or 0, paged and pages or 0 do
-				local entry = carried and cellAt(list, code, cellLayer, page > 0 and page or nil) or nil
+				local entry = carried and not command and cellAt(list, code, cellLayer, page > 0 and page or nil) or nil
 				local how, value
 				if entry then how, value = resolve(entry) end
 				-- A slot kind fires its shadow slot; placed now unless combat starts (else it stays macro text). Shadow
@@ -1287,7 +1341,7 @@ local function applyNow(ignorePanel)
 			if writable and not keep then Actions.ReleaseShadow(code, cellLayer) end
 			routes[cellLayer] = next(byPage) and byPage or nil
 		end
-		local wants = ready and (next(routes) or faceMoved)
+		local wants = ready and (next(routes) or faceMoved or command)
 		local moved = enabled and wants
 		-- The keys the router would take with the window closed: the crossbar keeps drawing them while it is open.
 		Face.planKeys[i] = wants and key or nil
@@ -1314,11 +1368,12 @@ local function applyNow(ignorePanel)
 			if catcher then aimCatcher(catcher, shown or nil, actionBars, ids) end
 		end
 		header:SetAttribute("ps-key" .. i, moved and key or nil)
+		header:SetAttribute("ps-cmd" .. i, moved and command or nil)
 		-- An open ring binds A and B but the key that opened it.
 		router:SetAttribute("ps-key", moved and key or nil)
 		if moved then
-			local cellParts = {}
-			for _, cellLayer in ipairs(CELL_LAYERS) do
+			local cellParts = { command and key .. "=" .. command or nil }
+			for _, cellLayer in ipairs(command and NONE or CELL_LAYERS) do
 				local byPage, cell = routes[cellLayer] or NONE, cellLayer == "T" and key or key .. "/" .. cellLayer
 				local base = byPage[0] and byPage[0][3] or cellLayer == "T" and faceMoved and action
 				if base then cellParts[#cellParts + 1] = cell .. "=" .. base end

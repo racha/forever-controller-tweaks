@@ -321,7 +321,7 @@ local function slimRings(rings)
 		for slot, entry in pairs(type(ring.slots) == "table" and ring.slots or NONE) do out.slots[slot] = slimEntry(entry) end
 		list[i] = out
 	end
-	return { list = list, nextId = rings.nextId }
+	return { list = list, nextId = rings.nextId, healerNames = rings.healerNames }
 end
 
 local function hasEntries(rows)
@@ -746,7 +746,7 @@ local function putRings(db, name, data, index)
 		end
 	end
 	data = type(data) == "table" and data or NONE
-	char.rings = { list = list, nextId = data.nextId }
+	char.rings = { list = list, nextId = data.nextId, healerNames = data.healerNames }
 	repaired()
 end
 

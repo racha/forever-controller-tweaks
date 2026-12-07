@@ -11,6 +11,8 @@
 --   face: Jump and Interact need press and release, which a macro can't send: routed cells only (Face.Routable).
 --   hold: the same for our own hold buttons (Look behind, Peek map, TweaksActions.lua): the router clicks the button
 --   down on the press and up on the release; a touch button or ring slot taps it once (a toggle, its RightButton).
+--   bind: a game key binding (Auto-run) that only a key bound to its command can run (Actions.WHOLE). A binding is
+--   the key's on every bar, so it takes the whole button: only a button without crossbar slots (Face.lua).
 -- On a routed cell (Face.lua) an entry sits in a shadow slot on the hidden keyboard bars 6-8 (Actions.Shadow) and
 -- fires natively; macro text (TextFor) is the fallback while no shadow slot can be placed.
 -- All writes (PlaceAction, CreateMacro, DeleteMacro) happen out of combat only.
@@ -63,6 +65,7 @@ local GAME = {
 	{ "Movement", "sit", "Sit", "Spell_Nature_Sleep", text = "/sit", short = "Sit" },
 	{ "Movement", "stand", "Stand", "Ability_Warrior_Charge", text = "/stand", short = "Stand" },
 	{ "Movement", "lookbehind", "Look behind (hold)", "Ability_Hunter_EagleEye", hold = "ForeverControllerTweaksLookBehind" },
+	{ "Movement", "autorun", "Auto-run", "Ability_Rogue_Sprint", bind = "TOGGLEAUTORUN", atlas = "gamepad-actionbar-autorun-up" },
 
 	{ "Targeting", "targetenemy", "Target nearest enemy", "Ability_Hunter_SniperShot", text = "/targetenemy", short = "Enemy" },
 	{ "Targeting", "targetfriend", "Target nearest friend", "Spell_Holy_FlashHeal", text = "/targetfriend", short = "Friend" },
@@ -139,6 +142,12 @@ for i = 0, 8 do
 end
 local GAME_BY_KEY = {}
 for _, spec in ipairs(GAME) do GAME_BY_KEY[spec[2]] = spec end
+-- Shared with Face.lua and the panel: the bind entries by id, { command, atlas (the game's own art for it) }.
+Actions.WHOLE = {}
+for _, spec in ipairs(GAME) do
+	if spec.bind then Actions.WHOLE["bind:" .. spec[2]] = { command = spec.bind, atlas = spec.atlas } end
+end
+Actions.WHOLE_NOTE = "Takes the whole button: only on paddles, stick presses and the touchpad."
 local CLICK = { up = "/click %s", down = "/click %s LeftButton 1", both = ns.Face.CLICK_BOTH }
 
 -- Shared with Face.lua and Touch.lua, which read them at run time (Face.lua loads first). Kinds an action slot can
@@ -172,6 +181,8 @@ local function gameEntries(add)
 			add({ id = "face:" .. spec.face, category = category, name = name, icon = icon, kind = "face", payload = spec.face })
 		elseif spec.hold then
 			if _G[spec.hold] then add({ id = "hold:" .. key, category = category, name = name, icon = icon, kind = "hold", payload = spec.hold }) end
+		elseif spec.bind then
+			add({ id = "bind:" .. key, category = category, name = name, icon = icon, atlas = spec.atlas, kind = "bind", payload = spec.bind })
 		else
 			local text = gameText(spec)
 			-- CreateMacro takes the icon as a bare icon name.
@@ -694,6 +705,7 @@ local forget
 local function place(slot, entry, guard, expected)
 	if InCombatLockdown() then return nil, COMBAT end
 	if entry.kind == "face" or entry.kind == "hold" then return nil, ROUTED:format(entry.name) end
+	if entry.kind == "bind" then return nil, Actions.WHOLE_NOTE end
 	if entry.disabled then return nil, entry.note end
 	if GetCursorInfo() then return nil, HOLDING end
 
@@ -1422,7 +1434,7 @@ function Actions.HoldButton(key)
 	return spec and spec.hold and _G[spec.hold] and spec.hold or nil
 end
 
-local DESCRIBE = { hold = "Hold action: held on a controller button, a toggle on a touch button or ring slot", spell = "Spell", pet = "Pet spell", item = "Item with a use effect", toy = "Toy", set = "Equipment set", mount = "Mount", macro = "Your macro", face = "Face action (press and hold)", ring = "Ring: hold the button, aim with the right stick, release to use (a touch button: tap)" }
+local DESCRIBE = { hold = "Hold action: held on a controller button, a toggle on a touch button or ring slot", spell = "Spell", pet = "Pet spell", item = "Item with a use effect", toy = "Toy", set = "Equipment set", mount = "Mount", macro = "Your macro", face = "Face action (press and hold)", bind = "Game key binding: takes the whole button, the same on every bar", ring = "Ring: hold the button, aim with the right stick, release to use (a touch button: tap)" }
 
 function Actions.Describe(entry)
 	if entry.kind == "game" then return "Game command: " .. entry.payload.text end

@@ -52,7 +52,7 @@ Layout.LABEL_FAMILY = { Letters = "xbox", Generic = "xbox", Shapes = "playstatio
 -- The label set a family picked for an unrecognised pad uses (Device.SetFamily).
 Layout.FAMILY_STYLE = { playstation = "Shapes", xbox = "Letters", switch = "Reverse" }
 
--- What nobody listens to; the game's default config maps the DualSense touchpad click this way.
+-- What nobody listens to: a shoulder without a role outputs it.
 local NONE = "None"
 -- The "All Devices" LTrigger/RTrigger axisConfigs in WTF/GamePadConfig_Default.json.
 local TRIGGER_DEADZONE, TRIGGER_THRESHOLD = 0.12, 0.5
@@ -301,7 +301,7 @@ Layout.DETECT_STEPS = {
 	step("l3", "PADLSTICK", "Press the left stick"),
 	step("r3", "PADRSTICK", "Press the right stick"),
 	step("start", "PADFORWARD", "Menu / Start / Options"),
-	step("select", "PADBACK", "View / Select / Share-or-touchpad"),
+	step("select", "PADBACK", "View / Select / Touchpad"),
 	step("home", "PADSYSTEM", "Home / Guide (optional)", nil, true),
 	step("share", "PADSOCIAL", "Share / Create / Capture (optional)", nil, true),
 	step("p1", "PADPADDLE1", "Back button 1 (optional)", nil, true),

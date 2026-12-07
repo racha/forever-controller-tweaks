@@ -428,13 +428,17 @@ local function resetTouch()
 	end })
 end
 
--- More's Healer mode row for a focused cell, first (UI.Bindings.HealerMore).
+-- More's Healer mode row for a focused cell, first (UI.Bindings.HealerMore): it opens the Healer mode window, without
+-- the middle row (a touch ring is tapped, it has no middle).
 local function healerMore(cell)
-	local row = cell.row
-	local entry = entryOf(row.side, row.index, cell.layer)
-	return UI.Bindings.HealerMore(entry, function()
-		local _, err = ns.Touch.SetHealer(row.side, row.index, cell.layer, not (entry and entry.healer))
-		if err then ns.log(err) end
+	local row, layer = cell.row, cell.layer
+	local side, index = row.side, row.index
+	return UI.Bindings.HealerMore(entryOf(side, index, layer), function()
+		UI.HealerWindow.Open({
+			owner = window, region = cell, title = subText(row, layer),
+			entry = function() return entryOf(side, index, layer) end,
+			setHealer = function(on) return ns.Touch.SetHealer(side, index, layer, on) end,
+		})
 	end)
 end
 

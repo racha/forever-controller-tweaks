@@ -39,4 +39,5 @@ Panel/WhatsNew.lua
 Panel/TweaksTab.lua
 Panel/Sync.lua
 Panel/SettingsTab.lua
+Panel/HealerWindow.lua
 Panel/Panel.lua

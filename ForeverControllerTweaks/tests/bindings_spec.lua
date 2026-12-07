@@ -66,7 +66,7 @@ check(p1.cells[3].entry and p1.cells[3].entry.id == "face:jump" and p1.cells[3].
 b:Focus(nodeOf(p1.cells[1]))
 W.press(b, "PAD4")
 local more = pickerRows()
-check(more[1] and more[1].name == "Healer mode: Off" and more[1].note == "Spells and items", "More: Healer mode first, greyed, got " .. tostring(more[1] and more[1].name))
+check(more[1] and more[1].name == "Healer mode: Off…" and more[1].note == "Spells and items", "More: Healer mode first, greyed, got " .. tostring(more[1] and more[1].name))
 check(more[2] and more[2].name == "Back paddle 1: role", "More: the paddle's role list next, got " .. tostring(more[2] and more[2].name))
 UI.ActionPicker.Choose(2)
 local roles = pickerRows()
@@ -145,10 +145,63 @@ check(l3.cells[3].entry and not l3.cells[3].native and not l3.cells[1].native an
 assert(ns.Face.SetCellEntry("L3", "R", nil))
 b:Refresh()
 check(rowOf("L3").cells[1].native, "every bar cleared: native again")
+-- Auto-run, the whole button: offered on a stick press (every bar then shows the game's art), greyed with the reason
+-- on a D-pad button.
+local function autorunRow(cell)
+	b:Focus(nodeOf(cell))
+	W.press(b, "PAD1")
+	for _ = 1, 12 do
+		for _, r in pairs(pickerRows()) do if r.name == "Auto-run" then return r end end
+		UI.ActionPicker.Category(1)
+	end
+end
+local greyed = autorunRow(rowOf("DU").cells[2])
+check(greyed and greyed.note == "whole button only", "D-pad picker: Auto-run greyed, whole button only")
+UI.ActionPicker.Close()
+check(autorunRow(rowOf("R3").cells[2]).note == "", "R3 picker: Auto-run offered")
+UI.ActionPicker.Close()
+assert(ns.Face.SetCellEntry("R3", "L", { id = "bind:autorun", name = "Auto-run", icon = 9 }))
+b:Refresh()
+local allArt = true
+for _, cell in ipairs(rowOf("R3").cells) do allArt = allArt and cell.entry and cell.entry.id == "bind:autorun" and cell.icon.atlas == "gamepad-actionbar-autorun-up" and cell.icon.shown end
+check(allArt and rowOf("R3").name.text == "Auto-run", "R3 Auto-run: every bar shows it in the game's art")
+tip = nodeOf(rowOf("R3").cells[4]).tip()
+check(tip.title == "Auto-run" and tip.lines[#tip.lines]:find("whole button", 1, true), "its tooltip: the whole button, every bar")
+assert(ns.Face.SetCellEntry("R3", "B", nil))
+b:Refresh()
+check(rowOf("R3").cells[1].native, "cleared on one bar: R3 native again")
+b:Focus(nodeOf(rowOf("R3").cells[1]))
 GetBindingAction = function() return "" end
 b:Refresh()
 check(not rowOf("L3").cells[1].native and not rowOf("L3").cells[1].icon.shown, "nothing bound natively: empty")
 C_Texture.GetAtlasInfo = getAtlas
+
+-- The Touchpad row (the click's right half, PAD6): PlayStation pads only, a cell row like L3/R3 with nothing native;
+-- its line and lit glyph are the drawing's touchpad (SEL).
+check(rowOf("TP") == nil, "Xbox pad: no Touchpad row")
+local realCurrent = ns.Device.Current
+local sense = { key = "054c/0ce6", vendorID = 0x054c, productID = 0x0ce6, family = "playstation", raw = {}, confirmed = true }
+ns.Device.Current = function() return sense end
+ns.Fire("FCT_LAYOUT_CHANGED", "device")
+b:Refresh()
+local tp = rowOf("TP")
+check(tp and tp.kind == "slot" and #tp.cells == 4 and tp.cells[1].slot == nil and tp.glyph.code == "TP", "DualSense: a Touchpad action row, no storage slots")
+check(tp.glyph.atlas == "gamepad-ps-PADBACK-normal", "the game's touchpad glyph (PAD6 has none): " .. tostring(tp.glyph.atlas))
+check(not tp.cells[1].native and not tp.cells[1].icon.shown and tp.name.text == "Not bound" and tp.sub.text == "Touchpad right · TOP bar", "Touchpad names: " .. tostring(tp.name.text) .. " / " .. tostring(tp.sub.text))
+local _, right = UI.Bindings.Columns()
+local at = {}
+for i, code in ipairs(right) do at[code] = i end
+check(at.TP and at.TP < at.FT and at.TP > at.R1 and not at.SEL, "right column: under the shoulders, over the face buttons")
+tip = nodeOf(tp.cells[1]).tip()
+check(tip.lines[2]:find("right half", 1, true) and tip.lines[#tip.lines]:find("left half", 1, true), "the touchpad tooltip: right half ours, left half the game's")
+assert(ns.Face.SetCellEntry("TP", "L", { id = "face:jump", name = "Jump", icon = 7 }, 1))
+b:Refresh()
+check(rowOf("TP").cells[2].entry and rowOf("TP").cells[2].entry.id == "face:jump", "a Touchpad cell holds its entry")
+assert(ns.Face.SetCellEntry("TP", "L", nil))
+ns.Device.Current = realCurrent
+ns.Fire("FCT_LAYOUT_CHANGED", "device")
+b:Refresh()
+check(rowOf("TP") == nil, "back on the Xbox pad: hidden again")
 
 -- A ring button's More: under the Healer mode row (greyed: a ring), the ring's own Middle, the Rings tab's setting
 -- shared by every button that opens it, stepped through Rings.SetMiddle. Not on a non-ring cell; none without Rings.
@@ -167,7 +220,7 @@ local function moreOf(cell)
 	return pickerRows()
 end
 more = moreOf(rowOf("L3").cells[1])
-check(more[1] and more[1].name == "Healer mode: Off" and more[2] and more[2].name == "Middle: Cancel", "ring cell More: Healer mode (greyed), then Middle: Cancel")
+check(more[1] and more[1].name == "Healer mode: Off…" and more[2] and more[2].name == "Middle: Cancel", "ring cell More: Healer mode (greyed), then Middle: Cancel")
 UI.ActionPicker.Choose(2)
 check(setMiddle[1] == "4=last" and totems.middle == "last", "picking it steps the ring's own Middle to Use last")
 b:Refresh()

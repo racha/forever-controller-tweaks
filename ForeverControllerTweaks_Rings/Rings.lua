@@ -1,8 +1,9 @@
 -- Forever Controller Tweaks action rings (design/rings.md): radial menus of catalog actions, per character, opened from
 -- any routed face or D-pad cell (Face.lua) or touch button (Touch.lua) that holds the entry "ring:<id>".
 --
--- Storage: ns.db.chars[char].rings = { nextId, list = { { id, name, icon, count, stick, show, style, middle, slots = { [i] = { id, name,
--- icon, kind } } } } } (1.5.1 kept one list for the account in ns.db.rings: Core.MoveRings hands it out at load).
+-- Storage: ns.db.chars[char].rings = { nextId, list = { { id, name, icon, count, stick, show, style, middle, stay, slots = { [i] = { id, name,
+-- icon, kind } } } }, healerNames } (1.5.1 kept one list for the account in ns.db.rings: Core.MoveRings hands it out at
+-- load). healerNames = false: no aimed name under the Healer mode rings (nil: on).
 -- Per character, the slot each ring fired last: ns.db.chars[char].ringLast[ring id] = { i, slot id } (healer rings by
 -- their "h<entry id>"); kept only while that slot still holds that action.
 -- ns.db.ringAxisSaved: the player's GamePadStickAxisButtons value while a held ring or a fight has it switched on by a
@@ -12,6 +13,8 @@
 -- show: how a held ring stays up. "toggle": a press opens it and it stays until a slot is used or B; its button
 -- pressed again closes it, but A, when it opened the ring, then uses the slot aimed at; "hold": up only while the
 -- button is held, its release uses the slot aimed at or just closes.
+-- stay: true keeps a Toggle ring open after a slot is used (its release, A, the stick let go, a mouse click), aimed back
+-- at the middle; nil closes it (After a pick: Close). Hold, healer and touch rings never stay.
 -- style: "full" (the game-menu radial wheel) or "compact" (the radial flyout, the aura and stance picker).
 -- middle: what letting go in the middle of a held ring does (and A with nothing aimed). "cancel": nothing; "last":
 -- the slot this character used last fires, and the ring's buttons show its icon (Rings.LiveIcon).
@@ -42,17 +45,21 @@
 --                         pick), nothing aimed keeps it open; B and the stick's press close;
 --   _held()               how many of the aiming stick's direction keys are down, and their names;
 --   _last(id)             the slot a middle release fires with middle "last": the last one used, if it still fires
---                         (a healer place only while its unit can be helped); nil otherwise;
+--                         (a healer place only while its unit can be helped); with a healer ring's "self" the
+--                         player's place; nil otherwise;
 --   _hover()              the slot the mouse is on (ps-hover, below), as _pick answers: false on a healer place whose
 --                         unit can't be helped;
 --   _used(i)              a tapped slot of the open ring becomes its last (r<id>l, as every fire sets it);
+--   _stay()               after a use, whether the open ring stays (a held Toggle ring with stay, r<id>o): the
+--                         pick is dropped and the slot the stick still points at is ignored until it moves (ps-stale);
 --   _toggle(id, at, kind, layer) a touch tap or a mouse click: opens the ring as "touch" (at, kind, layer as _open),
 --                         or closes it when it is the one open;
 --   _close()              hides it; _arm(ref, which, id, i) writes one slot's action on a button.
 -- No action slot is used: the actions fire through direct secure attributes (spell, item, toy, macrotext).
 -- Healer mode (design/healer-mode.md): a binding with healer = true opens a healer ring, id "h<entry id>", made from the
 -- binding (Rings.HealerRing), not stored: always Hold, Dynamic stick, Compact, 7 slots that all fire the
--- binding's spell or item, slot i on unit HEALER_UNITS[i] (r<id>u<i>). _arm sets the button's unit (and drops the
+-- binding's spell or item, slot i on unit HEALER_UNITS[i] (r<id>u<i>). Its middle is the binding's: "cancel", "last"
+-- (healerLast) or "self" (healerMiddle, Yourself: the player's place, SELF_SLOT). _arm sets the button's unit (and drops the
 -- self/focus/mouseover cast checks there); _pick skips a slot whose unit is missing or can't be helped (dead allies
 -- can), returning false so a kept pick is dropped too; a tapped slot does the same check.
 -- The mouse, as on the game's radial flyout: in every mode a slot under the pointer lights (View.lua) and a left click
@@ -160,9 +167,10 @@ local COMBAT = "Controller Tweaks changes rings out of combat only."
 local NONE = {}
 -- Fixed places, clockwise from the top: muscle memory. In a raid party1-4 are the player's own subgroup.
 local HEALER_UNITS = { "player", "party1", "party2", "party3", "party4", "target", "focus" }
-Rings.HealerUnits = HEALER_UNITS
+local SELF_SLOT = 1
+Rings.HealerUnits, Rings.SELF_SLOT = HEALER_UNITS, SELF_SLOT
 local HEALER_KINDS = { spell = true, spellgroup = true, item = true }
-local KIND_WORD = { mount = "mount", toy = "toy", macro = "macro", set = "equipment set", game = "game action", face = "face action", hold = "hold action", ring = "ring", pet = "pet spell", addon = "key binding" }
+local KIND_WORD = { mount = "mount", toy = "toy", macro = "macro", set = "equipment set", game = "game action", face = "face action", hold = "hold action", bind = "game key binding", ring = "ring", pet = "pet spell", addon = "key binding" }
 
 local function ringOf(id) return tonumber(tostring(id):match("^ring:(%d+)$")) end
 
@@ -205,6 +213,21 @@ function Rings.Get(id)
 	for _, ring in ipairs(Rings.List()) do
 		if ring.id == id then return ring end
 	end
+end
+
+-- Whether a Healer mode ring shows the aimed place's name under it, for every Healer mode button of this character.
+function Rings.HealerNames()
+	local rings = store()
+	return not (rings and rings.healerNames == false)
+end
+
+function Rings.SetHealerNames(on)
+	local rings = store(true)
+	if not rings then return nil, "no character yet" end
+	-- Off is stored as false; on is the default, nothing stored.
+	if on then rings.healerNames = nil else rings.healerNames = false end
+	ns.Fire("FCT_RINGS_CHANGED")
+	return true
 end
 
 -- The ring's own icon, else its first filled slot's, else the question mark.
@@ -419,6 +442,15 @@ function Rings.SetMiddle(id, middle)
 	return changed()
 end
 
+-- stay: true keeps a Toggle ring open after a pick (After a pick: Stay open), false closes it.
+function Rings.SetStay(id, stay)
+	local ring, err = editable(id)
+	if not ring then return nil, err end
+
+	ring.stay = stay and true or nil
+	return changed()
+end
+
 function Rings.SlotEntry(id, i)
 	local ring = Rings.Get(id)
 	return ring and ring.slots[i]
@@ -432,6 +464,7 @@ function Rings.SetSlot(id, i, entry)
 	if entry and entry.disabled then return nil, entry.note end
 	local kind = entry and ns.Actions.KindOf(entry)
 	if kind == "ring" then return nil, "A ring can't open another ring." end
+	if kind == "bind" then return nil, ns.Actions.WHOLE_NOTE end
 
 	ring.slots[i] = entry and { id = entry.id, name = entry.name, icon = entry.icon, kind = kind } or nil
 	return changed()
@@ -524,6 +557,11 @@ local function repairList(rings, base, fix)
 			-- Rings made before the setting have none: cancel, as they worked.
 			if ring.middle ~= nil and not MIDDLES[ring.middle] then fix(path .. ".middle") end
 			if not MIDDLES[ring.middle] then ring.middle = "cancel" end
+			-- Rings made before the setting have none: close, as they worked.
+			if ring.stay ~= nil and ring.stay ~= true then
+				ring.stay = nil
+				fix(path .. ".stay")
+			end
 			repairSlots(ring, path, fix)
 			seen[ring.id] = true
 			list[#list + 1] = ring
@@ -564,17 +602,26 @@ function Rings.Repair(db, fix)
 				fix(path .. ".rings")
 			end
 			local seen = char.rings and repairList(char.rings, path .. ".rings", fix) or legacy or NONE
+			if char.rings and char.rings.healerNames ~= nil and char.rings.healerNames ~= false then
+				char.rings.healerNames = nil
+				fix(path .. ".rings.healerNames")
+			end
 			eachBinding(char, function(row, key, id)
 				if seen[id] then return end
 				row[key] = nil
 				fix(path .. ": binding to deleted ring " .. id)
 			end)
-			-- Last target (healerLast) is true on a binding in Healer mode, or not there.
+			-- Last target (healerLast) is true on a binding in Healer mode, or not there; Yourself (healerMiddle) "self" on
+			-- one without Last target.
 			for _, byCode in pairs(type(char.cells) == "table" and char.cells or NONE) do
 				ns.Cells.EachCell(byCode, function(code, layer, entry)
 					if entry.healerLast ~= nil and not (entry.healerLast == true and entry.healer) then
 						entry.healerLast = nil
 						fix("healerLast " .. tostring(code) .. " " .. tostring(layer))
+					end
+					if entry.healerMiddle ~= nil and not (entry.healerMiddle == "self" and entry.healer and not entry.healerLast) then
+						entry.healerMiddle = nil
+						fix("healerMiddle " .. tostring(code) .. " " .. tostring(layer))
 					end
 					-- A native cell's Healer mode per spec group (Face.lua): specs[group] = "on" or "last".
 					if entry.specs ~= nil and type(entry.specs) ~= "table" then
@@ -587,6 +634,18 @@ function Rings.Repair(db, fix)
 							fix("healer spec " .. tostring(group) .. " " .. tostring(code) .. " " .. tostring(layer))
 						end
 					end
+					-- Yourself on a native cell: middles[group] = "self", only beside that group's "on".
+					if entry.middles ~= nil and type(entry.middles) ~= "table" then
+						entry.middles = nil
+						fix("healer middles " .. tostring(code) .. " " .. tostring(layer))
+					end
+					for group, middle in pairs(entry.middles or NONE) do
+						if not (middle == "self" and entry.specs and entry.specs[group] == "on") then
+							entry.middles[group] = nil
+							fix("healer middle " .. tostring(group) .. " " .. tostring(code) .. " " .. tostring(layer))
+						end
+					end
+					if entry.middles and not next(entry.middles) then entry.middles = nil end
 				end)
 			end
 			-- A last pick: { slot index, slot id } of a ring that exists, or of a healer ring (its binding decides).
@@ -838,7 +897,9 @@ local RELEASE = [[
 	self:SetAttribute("ps-trace", format("release %s len=%.2f now=%s kept=%s mouse=%s down=%s show=%s", ref, len or -1, tostring(now), tostring(self:GetAttribute("ps-pick")), tostring(self:GetAttribute("ps-hover")), held, tostring(show)))
 	-- A Hold ring let go in the middle fires its last pick with middle "last"; a Toggle ring's release only opened it.
 	if pick == nil and show == "hold" then pick = self:RunAttribute("_last", id) end
-	if not pick and show ~= "hold" then
+	-- A Toggle ring stays open when its release only opened it, and after a use with Stay open.
+	local stay = show ~= "hold" and (not pick or self:RunAttribute("_stay"))
+	if stay then
 		-- The opening key now goes to the ring as well (it skipped it so this release reached the router): B on a B combo
 		-- closes it pressed alone, A on an A combo uses it. A key the ring doesn't bind (a D-pad, a paddle) closes it
 		-- pressed again on its layer, through the router.
@@ -849,24 +910,26 @@ local RELEASE = [[
 				self:SetAttribute("ps-trace", "toggle open: " .. own .. " bound")
 			end
 		end
-		return
+	else
+		self:RunAttribute("_close")
 	end
-	self:RunAttribute("_close")
 	if not pick then return end
 	self:RunAttribute("_arm", ref, "typerelease", id, pick)
 	if self:GetAttribute("r" .. id .. "t" .. pick) then self:SetAttribute("r" .. id .. "l", pick) end
 	self:SetAttribute("ps-trace", "fire " .. ref .. " slot " .. pick)
 ]]
 
--- With middle "last": the last pick, while it still fires (a healer place only while its unit can be helped).
-local LAST = [[
+-- With middle "last": the last pick, while it still fires (a healer place only while its unit can be helped); with a
+-- healer ring's "self", the player's place.
+local LAST = ([[
 	local id = ...
-	local i = self:GetAttribute("r" .. id .. "m") == "last" and self:GetAttribute("r" .. id .. "l")
+	local middle = self:GetAttribute("r" .. id .. "m")
+	local i = middle == "self" and %d or middle == "last" and self:GetAttribute("r" .. id .. "l")
 	if not (i and self:GetAttribute("r" .. id .. "t" .. i)) then return nil end
 	local unit = self:GetAttribute("r" .. id .. "u" .. i)
 	if unit and not (UnitExists(unit) and PlayerCanAssist(unit)) then return nil end
 	return i
-]]
+]]):format(SELF_SLOT)
 
 local HOVER = [[
 	local id, i = self:GetAttribute("ps-ring"), self:GetAttribute("ps-hover")
@@ -881,6 +944,17 @@ local USED = [[
 	local i = ...
 	local id = self:GetAttribute("ps-ring")
 	if id and i and self:GetAttribute("r" .. id .. "t" .. i) then self:SetAttribute("r" .. id .. "l", i) end
+]]
+
+-- After a use: a held Toggle ring with stay (r<id>o) stays open, aimed back at the middle: the kept pick goes, and the
+-- slot the stick still points at is ignored until it moves off or re-centres (ps-stale, as on an open).
+local STAY = [[
+	local id = self:GetAttribute("ps-ring")
+	if not (id and self:GetAttribute("ps-mode") == "hold" and self:GetAttribute("r" .. id .. "o")) then return false end
+	self:SetAttribute("ps-pick", nil)
+	self:SetAttribute("ps-stale", nil)
+	self:SetAttribute("ps-stale", (self:RunAttribute("_pick")) or nil)
+	return true
 ]]
 
 -- Each direction key is kept by name (ps-dn-<key>), not counted: a repeated press or a release the ring never saw the
@@ -918,7 +992,7 @@ local KEY = ([[
 		pick = self:GetAttribute("ps-pick")
 	end
 	if not pick then return end
-	self:RunAttribute("_close")
+	if not self:RunAttribute("_stay") then self:RunAttribute("_close") end
 	self:RunAttribute("_arm", "key", "typerelease", id, pick)
 	if self:GetAttribute("r" .. id .. "t" .. pick) then self:SetAttribute("r" .. id .. "l", pick) end
 	self:SetAttribute("ps-trace", "fire key slot " .. pick)
@@ -930,7 +1004,8 @@ local TOGGLE = [[
 	self:RunAttribute("_open", id, "touch", kind, nil, at, layer)
 ]]
 
--- The slots' and the catcher's taps: a slot fires its action (its own click), then the ring closes.
+-- The slots' and the catcher's taps: a slot fires its action (its own click), then the ring closes (a held Toggle ring
+-- with stay stays).
 -- A healer slot whose unit can't be helped now is tapped in vain: nothing fires and the ring stays. A right (or any
 -- other) mouse button only closes the ring.
 local SLOT_PRE = [[
@@ -950,7 +1025,7 @@ local KEY_PRE = [[
 local SLOT_POST = [[
 	local ring = self:GetFrameRef("ring")
 	ring:RunAttribute("_used", self:GetAttribute("ps-index"))
-	ring:RunAttribute("_close")
+	if not ring:RunAttribute("_stay") then ring:RunAttribute("_close") end
 ]]
 -- The pointer moved onto or off a slot (the wrap runs these only for motion): ps-hover follows it.
 local SLOT_ENTER = [[self:GetFrameRef("ring"):SetAttribute("ps-hover", self:GetAttribute("ps-index"))]]
@@ -1013,6 +1088,7 @@ local function setup()
 	frame:SetAttribute("_held", HELD)
 	frame:SetAttribute("_last", LAST)
 	frame:SetAttribute("_used", USED)
+	frame:SetAttribute("_stay", STAY)
 	frame:SetAttribute("_hover", HOVER)
 	frame:SetAttribute("ps-keyn", #KEYS.right)
 	frame:SetAttribute("_toggle", TOGGLE)
@@ -1080,7 +1156,8 @@ local function write(ring, index)
 	frame:SetAttribute(prefix .. "s", ring.stick)
 	frame:SetAttribute(prefix .. "h", ring.show)
 	frame:SetAttribute(prefix .. "y", ring.style)
-	frame:SetAttribute(prefix .. "m", ring.middle == "last" and "last" or nil)
+	frame:SetAttribute(prefix .. "m", ring.middle ~= "cancel" and ring.middle or nil)
+	frame:SetAttribute(prefix .. "o", ring.show == "toggle" and ring.stay or nil)
 	-- The snippets keep the last pick from here on; one that no longer fits is dropped.
 	local last, stale = lastIndex(ring)
 	if stale then lastPicks()[ring.id] = nil end
@@ -1100,12 +1177,13 @@ end
 -- mode, or in combat for a ring not written yet.
 function Rings.HealerRing(entry)
 	if not (entry and Rings.HealerAllowed(entry)) then return end
-	-- A binding with Last target (healerLast) gets its own ring: the middle is the ring's, and %W keeps "_" unique.
-	local id = "h" .. tostring(entry.id):gsub("%W", "") .. (entry.healerLast and "_last" or "")
+	-- A binding with Last target (healerLast) or Yourself (healerMiddle) gets its own ring: the middle is the ring's,
+	-- and %W keeps "_" unique.
+	local middle = entry.healerLast and "last" or entry.healerMiddle == "self" and "self" or "cancel"
+	local id = "h" .. tostring(entry.id):gsub("%W", "") .. (middle ~= "cancel" and "_" .. middle or "")
 	if InCombatLockdown() then return written[id] and id or nil end
 	local slots = {}
 	for i = 1, #HEALER_UNITS do slots[i] = entry end
-	local middle = entry.healerLast and "last" or "cancel"
 	local ring = { id = id, name = entry.name, icon = entry.icon, count = #HEALER_UNITS, stick = "dynamic", show = "hold", style = "compact", middle = middle, healer = true, entry = entry, units = HEALER_UNITS, slots = slots }
 	healers[id] = ring
 	setup()
@@ -1131,6 +1209,7 @@ local function applyNow()
 		frame:SetAttribute("r" .. id .. "h", nil)
 		frame:SetAttribute("r" .. id .. "y", nil)
 		frame:SetAttribute("r" .. id .. "m", nil)
+		frame:SetAttribute("r" .. id .. "o", nil)
 		frame:SetAttribute("r" .. id .. "l", nil)
 		for i = 1, MAX_SLOTS do
 			for _, part in ipairs({ "t", "k", "v", "u" }) do frame:SetAttribute("r" .. id .. part .. i, nil) end

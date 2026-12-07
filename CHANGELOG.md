@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.7-beta.3 — 2026-12-07
+
+### New: the Healer mode window
+- **Triangle → Healer mode…** on a button opens its own window: turn Healer mode on or off, and choose what **Let go in the middle** does.
+- **Yourself:** a new middle choice. Let go with the stick in the middle (or **Cross** with nothing aimed) and the heal goes on you.
+- **The name of who you aim at** shows under the ring, in their class colour. On by default; **Show the name of who you aim at** turns it off for every Healer mode button.
+
+### New: the touchpad holds actions
+- On a DualSense or DualShock 4, a **Touchpad** row in Bindings binds the right half of the touchpad click, on every bar, like L3 and R3. The left half stays the game's.
+
+### New: Auto-run on another button
+- **Auto-run** (Movement) goes on a back paddle, **L3**, **R3** or the **Touchpad**. It takes the whole button, on every bar. Works in combat.
+
+### New: rings can stay open
+- **After a pick: Stay open** keeps a Toggle ring up after you use a slot, aimed back at the middle. **Circle** or its button closes it.
+
+### New: `/fct buttons`
+- For 10 seconds, chat shows every button the game gets: controller buttons, game keys and keyboard keys. It tells you whether a handheld's extra buttons (ROG Ally M1 / M2, Legion Go) can be bound. See the guide's **Handhelds** part.
+
 ## 1.5.7-beta.2 — 2026-12-06
 
 ### Fixed: the built-in item actions

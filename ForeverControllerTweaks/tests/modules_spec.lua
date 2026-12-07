@@ -651,7 +651,7 @@ if has.Rings then
 		display.scripts.OnUpdate(display, 0.3)
 		check(shown("gamepad-radial-menu-wheelbg") == #Rings.WheelPieces(n) and shown("gamepad-radial-menu-selected") == #Rings.SegmentPieces(n, 1), "ring look: " .. n .. " slots draw the wheel and the highlight")
 	end
-	check(not (display.strings or {})[1] and display.w == 540 and display.h == 541, "ring look: the wheel only, no title or band, the frame the wheel's size")
+	check(#(display.strings or {}) == 1 and not display.name.shown and display.w == 540 and display.h == 541, "ring look: the wheel only, no title or band, the frame the wheel's size")
 	assert(Rings.SetStyle(2, "compact"))
 	display.scripts.OnUpdate(display, 0.3)
 	-- On the ring frame or under it (the slot views sit on its slot buttons).
@@ -693,6 +693,7 @@ if has.Rings then
 	function UnitCanAssist(_, unit) return units[unit] ~= nil and units[unit] ~= "hostile" end
 	function UnitIsDeadOrGhost(unit) return unit == "party3" end
 	function UnitClass(unit) return "", units[unit] end
+	function UnitName(unit) return unit == "player" and "Ann" or unit, "Realm" end
 	function UnitGroupRolesAssigned(unit) return unit == "party1" and "HEALER" or "NONE" end
 	function UnitHealth() return 50 end
 	function UnitHealthMax() return 100 end
@@ -705,9 +706,26 @@ if has.Rings then
 	check(hid == "hspell2061" and shown(fly .. "base") == 1 and display.centre.shown and display.centre.shape == "square", "healer look: the flyout base, the spell in the middle in the D-pad cell's square")
 	check(shown(fly .. "slot-backdrop") == 3 and anywhere(fly .. "slot-normal") == 3 and anywhere(fly .. "slot-disabled") == 1 and anywhere(meter) == 4, "healer look: 4 units on their slots and health tracks (the hostile Target disabled), 3 empty sockets")
 	check(anywhere("groupfinder-icon-role-micro-heal") == 1 and anywhere(fly .. "slot-over-border") == 0, "healer look: the healer's role icon, nothing aimed")
+	local sid = Rings.HealerRing({ id = "spell:2061", name = "Flash Heal", icon = 9, kind = "spell", healer = true, healerMiddle = "self" })
+	ringFrame:SetAttribute("ps-ring", sid)
+	local tipUnit, anchorWas, tipWas = nil, GameTooltip_SetDefaultAnchor, GameTooltip
+	GameTooltip_SetDefaultAnchor = function() end
+	GameTooltip = { IsOwned = function() return true end, Hide = function() end, SetUnit = function(_, unit) tipUnit = unit end }
+	display.scripts.OnUpdate(display, 0.3)
+	check(sid == "hspell2061_self" and anywhere(fly .. "slot-over-border") == 1 and Rings.View.Focused() == nil and tipUnit == "player", "healer look: Yourself lights You with nothing aimed, as a middle release casts there")
+	check(display.name.shown and display.name.text == "Ann", "healer look: the lit place's name under the ring")
+	ringFrame:SetAttribute("ps-ring", hid)
+	display.scripts.OnUpdate(display, 0.3)
+	check(not display.name.shown, "healer look: nothing lit, no name")
+	assert(Rings.SetHealerNames(false))
+	ringFrame:SetAttribute("ps-ring", sid)
+	display.scripts.OnUpdate(display, 0.3)
+	check(not display.name.shown and anywhere(fly .. "slot-over-border") == 1, "healer look: names off, You still lit but no name")
+	assert(Rings.SetHealerNames(true))
 	ringFrame:SetAttribute("ps-ring", 2)
 	ringFrame:SetAttribute("ps-kind", nil)
 	display.scripts.OnUpdate(display, 0.3)
+	GameTooltip_SetDefaultAnchor, GameTooltip = anchorWas, tipWas
 	check(anywhere(meter) == 0 and anywhere(fly .. "slot-disabled") == 0, "healer look: an ordinary ring after it shows no unit parts")
 	local V = Rings.View
 	local x, y = V.LabelOffset(30)
@@ -752,6 +770,55 @@ local tip = cell.tip()
 check(contains(tip.lines, L.RINGS_OFF) == (not has.Rings), "the cell's tooltip says the Rings module is off only without it")
 check(not routed == not has.Rings, "the ring entry is routed only with Rings: " .. tostring(routed))
 check(router:GetAttribute("frameref-rings") == (has.Rings and ns.Rings.Frame() or nil), "the router knows the ring frame once Rings loaded after its setup")
+
+-- The Healer mode window: More's one Healer mode row opens it over the tab; its switch and middle write the button,
+-- the middle greys while Healer mode is off, and B goes back to the Bindings tab on the same cell.
+if has.Rings then
+	assert(ns.Face.SetCellEntry("P1", "T", ns.Actions.Find("spell:101"), 1))
+	b:Refresh()
+	local heal
+	for _, n in ipairs(b.nodes) do if n.region.row and n.region.row.code == "P1" and n.region.layer == "T" then heal = n end end
+	b:Focus(heal)
+	W.press(b, "PAD4")
+	local more = pickerRows()
+	check(more[1] == "Healer mode: Off…" and more[2] ~= "Middle: Cancel" and more[2] ~= "Middle: Last target", "Healer More: one row, " .. tostring(more[1]))
+	UI.ActionPicker.Choose(1)
+	local h = UI.Current()
+	check(h == UI.HealerWindow.Window() and h ~= b and not ns.Face.CellEntry("P1", "T").healer, "Healer More: opens the window, nothing changed")
+	check(h.portrait.texture == 1001 and #h.nodes == 3 and footer(h).PAD2 == L.BACK, "Healer window: the spell's icon, three rows, B Back")
+	focusRow(h, L.HEALER_NAMES)
+	h:Pad("PAD1")
+	check(not ns.Rings.HealerNames() and ns.Face.CharDB().rings.healerNames == false, "Healer window: the names switch, off for every Healer mode button")
+	h:Pad("PAD1")
+	check(ns.Rings.HealerNames() and ns.Face.CharDB().rings.healerNames == nil, "Healer window: and on again (the default, nothing stored)")
+	focusRow(h, L.HEALER_MIDDLE)
+	h:Pad("PAD1")
+	check(listed(h) == nil, "Healer window: the middle is grey while Healer mode is off")
+	focusRow(h, L.HEALER_SWITCH)
+	h:Pad("PAD1")
+	check(ns.Face.CellEntry("P1", "T").healer and ns.Rings.HealerRing(ns.Face.CellEntry("P1", "T")) == "hspell101", "Healer window: the switch turns it on")
+	focusRow(h, L.HEALER_MIDDLE)
+	h:Pad("PAD1")
+	check(listed(h) == "Cancel*,Last target,Yourself", "Healer window: the middle's list " .. tostring(listed(h)))
+	choose(h, 3)
+	local entry = ns.Face.CellEntry("P1", "T")
+	check(entry.healerMiddle == "self" and not entry.healerLast and ns.Rings.HealerRing(entry) == "hspell101_self", "Healer window: Yourself, its own ring")
+	h:Pad("PAD1")
+	choose(h, 2)
+	entry = ns.Face.CellEntry("P1", "T")
+	check(entry.healerLast and entry.healerMiddle == nil, "Healer window: Last target clears Yourself")
+	h:Pad("PAD1")
+	choose(h, 3)
+	focusRow(h, L.HEALER_SWITCH)
+	h:Pad("PAD1")
+	entry = ns.Face.CellEntry("P1", "T")
+	check(not entry.healer and entry.healerMiddle == nil and entry.healerLast == nil, "Healer window: off clears the middle")
+	h:Pad("PAD2")
+	check(UI.Current() == b and b.focus.region == heal.region, "Healer window: B goes back to the cell it opened on")
+	UI.HealerWindow.Open({ owner = b, region = heal.region, title = "Touch", entry = function() return ns.Face.CellEntry("P1", "T") end, setHealer = function() return true end })
+	check(#UI.Current().nodes == 2, "Healer window: no middle row without a middle (a touch button)")
+	assert(ns.Face.SetCellEntry("P1", "T", nil, 1))
+end
 UI.CloseAll()
 
 -- The saves stay whatever is loaded: the core keeps the modules' tables, each module repairs only its own.

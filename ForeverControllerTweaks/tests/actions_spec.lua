@@ -392,6 +392,12 @@ check(Actions.Assign(FIRST + 6, holy.ranks[1]) and Actions.Clear(FIRST + 6) and 
 -- Face actions can't go into a slot; the random favorite mount has routed text too.
 ok, err = Actions.Assign(FIRST + 8, entry("face:jump"))
 check(not ok and err:find("press and release") and not bars()[FIRST + 8], "face action refused on a slot")
+-- Auto-run: a game key binding, the whole button (Face.lua); never in a slot, no macro text.
+local autorun, autorunIn = find(Actions.Catalog(), "bind:autorun")
+check(autorun and autorunIn.name == "Movement" and autorun.kind == "bind" and autorun.payload == "TOGGLEAUTORUN" and autorun.atlas == "gamepad-actionbar-autorun-up" and not autorun.disabled, "Auto-run in Movement, the game's art")
+check(Actions.WHOLE["bind:autorun"].command == "TOGGLEAUTORUN" and Actions.Describe(autorun):find("whole button", 1, true), "its command, described as the whole button")
+ok, err = Actions.Assign(FIRST + 8, autorun)
+check(not ok and err == Actions.WHOLE_NOTE and not bars()[FIRST + 8] and Actions.TextFor("bind:autorun") == nil, "Auto-run refused on a slot, no macro text")
 check(Actions.TextFor("mount:random") == "/cast Summon Random Favorite Mount", "random favorite mount text")
 
 -- Shadow slots: hidden keyboard bars 6-8 (145-180), empty slots only, from the top down.

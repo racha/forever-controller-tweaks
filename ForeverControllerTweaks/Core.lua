@@ -322,8 +322,8 @@ BINDING_NAME_FOREVERCONTROLLERTWEAKS_TOGGLE = "Toggle Controller Tweaks"
 -- Routed cells (Face.lua), cells[profileId][code][layer]: their shape, for every module that reads or carries them.
 local CELL_LAYERS = { T = true, L = true, R = true, B = true }
 -- Row codes: "face" buttons (their top-bar slot is reserved), "dpad", and "none" for the buttons without a crossbar
--- slot (the paddles, the stick presses).
-local CELL_CODES = { FB = "face", FR = "face", FL = "face", FT = "face", DU = "dpad", DL = "dpad", DR = "dpad", DD = "dpad", P1 = "none", P2 = "none", P3 = "none", P4 = "none", L3 = "none", R3 = "none" }
+-- slot (the paddles, the stick presses, the touchpad).
+local CELL_CODES = { FB = "face", FR = "face", FL = "face", FT = "face", DU = "dpad", DL = "dpad", DR = "dpad", DD = "dpad", P1 = "none", P2 = "none", P3 = "none", P4 = "none", L3 = "none", R3 = "none", TP = "none" }
 local Cells = {}
 ns.Cells = Cells
 
@@ -646,7 +646,7 @@ local HELP = "/fct (or /controllertweaks) opens the settings; so do L2 + R2 + Cr
 	.. " | preset native|split | role <L1 R1 L2 R2 P1-P4> <leftmod rightmod friendly hostile none>"
 	.. " | face <bottom right left top> <interact inspect back jump> | learn <L1 R1 L2 R2 P1-P4>|cancel | reset (the layout)"
 	.. " | whatsnew (what's new in this version; turns it back on) | cleanup (finds duplicate FCT: macros and stray hidden slots and tidies them)"
-	.. " | profile (this character's) | profile <name> (this character plays on it) | sync (status; now, on, off, undo) | export | import | release (gives back every slot and macro before uninstalling) | status | selftest | ringlog | debug on|off|show | help"
+	.. " | profile (this character's) | profile <name> (this character plays on it) | sync (status; now, on, off, undo) | export | import | release (gives back every slot and macro before uninstalling) | status | selftest | ringlog | buttons (10 s: prints every button press) | debug on|off|show | help"
 
 function ns.commands.help() ns.log(HELP) end
 

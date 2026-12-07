@@ -129,4 +129,11 @@ assert(face.bottom == "interact" and face.left == "jump")
 assert(same(assert(Layout.AssignFace(face, "left", "interact")), {}))
 assert(not Layout.AssignFace({}, "middle", "jump") and not Layout.AssignFace({}, "top", "dance"))
 
+-- The DualSense touchpad click is the game's own PADBACK (left half) and PAD6 (right half): Detect names it on the
+-- Select step, and no step or config ever maps PAD6.
+for _, s in ipairs(Layout.DETECT_STEPS) do
+	assert(s.target ~= "PAD6")
+	if s.id == "select" then assert(s.prompt:find("Touchpad", 1, true) and not s.prompt:find("Share", 1, true)) end
+end
+
 print("layout_spec: all checks passed")

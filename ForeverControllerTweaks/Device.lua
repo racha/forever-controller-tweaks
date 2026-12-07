@@ -686,6 +686,106 @@ ns.On("PLAYER_LOGIN", function()
 	C_Timer.NewTicker(WATCH_POLL, watch)
 end)
 
+-- /fct buttons: for BUTTONS_TIME prints every raw button going down, every key and every game pad key, so a player can
+-- tell whether a handheld's extra buttons reach the game as raw buttons, game keys, or keyboard keys. Axes are skipped.
+local BUTTONS_TIME = 10
+-- Enter typed the command; a plain modifier is never the extra button.
+local BUTTONS_IGNORED = { ENTER = true, LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
+local buttonsFrame, buttonsRun
+
+-- Mapped buttons that are down, 0-based like ButtonIndexToBinding; nil when the game doesn't give them.
+local function mappedDown(id)
+	local ok, state = pcall(C_GamePad.GetDeviceMappedState, id)
+	if not (ok and type(state) == "table" and type(state.buttons) == "table") then return nil end
+
+	local buttons, count = zeroBased(state.buttons)
+	local down = {}
+	for i = 0, count - 1 do
+		local value = buttons[i]
+		if not (issecretvalue and issecretvalue(value)) and value == true then down[i] = true end
+	end
+	return down
+end
+
+local function bindingOf(index)
+	local ok, key = pcall(C_GamePad.ButtonIndexToBinding, index)
+	if ok and type(key) == "string" and not (issecretvalue and issecretvalue(key)) then return key end
+end
+
+-- " -> PADPADDLE1" for the mapped button that went down with the raw one, " -> (nothing)" when none did, "" when the
+-- mapped state or its key names can't be read.
+local function mappedText(before, after)
+	if not (before and after and C_GamePad.ButtonIndexToBinding) then return "" end
+
+	for i in pairs(after) do
+		if not before[i] then
+			local key = bindingOf(i)
+			return key and " -> " .. key or ""
+		end
+	end
+	return " -> (nothing)"
+end
+
+local function stopButtons(msg)
+	if not buttonsRun then return end
+	buttonsRun = nil
+	buttonsFrame:Hide()
+	buttonsFrame:EnableKeyboard(false)
+	buttonsFrame:EnableGamePadButton(false)
+	ns.log(msg)
+end
+
+local function buttonsTick()
+	local run = buttonsRun
+	if GetTime() - run.started >= BUTTONS_TIME then return stopButtons("buttons: done.") end
+
+	local id, raw = Device.Raw()
+	if not raw then return end
+
+	local buttons, count = zeroBased(raw.rawButtons)
+	local mapped = mappedDown(id)
+	local held = run.held[id] or {}
+	for i = 0, count - 1 do
+		if buttons[i] and not held[i] then ns.log("buttons: raw button " .. i .. mappedText(run.mapped, mapped)) end
+	end
+	run.held[id], run.mapped = buttons, mapped
+end
+
+local function buttonsKey(_, key)
+	if buttonsRun and not BUTTONS_IGNORED[key] then ns.log("buttons: key " .. tostring(key) .. " (keyboard)") end
+end
+
+local function buttonsPad(_, key)
+	if buttonsRun then ns.log("buttons: game key " .. tostring(key)) end
+end
+
+function Device.ButtonsStart()
+	if InCombatLockdown() then return ns.log("buttons: out of combat only.") end
+
+	if not buttonsFrame then
+		buttonsFrame = CreateFrame("Frame")
+		buttonsFrame:Hide()
+		buttonsFrame:SetScript("OnUpdate", buttonsTick)
+		buttonsFrame:SetScript("OnKeyDown", buttonsKey)
+		buttonsFrame:SetScript("OnGamePadButtonDown", buttonsPad)
+	end
+	-- Buttons already down when it starts count as held, so only new presses print.
+	local id, raw = Device.Raw()
+	buttonsRun = { started = GetTime(), held = { [id or 0] = raw and zeroBased(raw.rawButtons) or {} }, mapped = id and mappedDown(id) }
+	-- Propagating: every key and pad press still reaches the game and its bindings.
+	buttonsFrame:SetPropagateKeyboardInput(true)
+	buttonsFrame:EnableKeyboard(true)
+	buttonsFrame:EnableGamePadButton(true)
+	buttonsFrame:Show()
+	ns.log("buttons: press each button now (" .. BUTTONS_TIME .. " s).")
+	if not raw then ns.log("buttons: no controller raw state; keys only.") end
+end
+
+-- SetPropagateKeyboardInput is locked in combat: stop while it can still be undone.
+ns.On("FCT_COMBAT_START", function() stopButtons("buttons: stopped, combat.") end)
+
+function ns.commands.buttons() Device.ButtonsStart() end
+
 -- /fct selftest: what each device API returns, to tell why no pad resolves (no raw state from any device id, a list
 -- the addon can't read, the gamepad off) from the player's chat lines.
 local function hex(n) return type(n) == "number" and string.format("%04x", n) or tostring(n) end

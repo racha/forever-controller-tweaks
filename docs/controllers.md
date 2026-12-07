@@ -62,6 +62,16 @@ Controller setup needs a **keyboard or mouse** for Skip, Back, Save and Cancel, 
 
 Paddle support is untested on real hardware. Reports are very welcome.
 
+## Handhelds
+
+The extra buttons on a handheld (ROG Ally M1 / M2, Legion Go, Steam Deck back grips) reach the game only if they arrive as controller buttons.
+
+1. Type `/fct buttons`, then press the extra button within 10 seconds.
+2. Chat says what the game got:
+   - **raw button** n (and a **game key**): a controller button. Teach it as a back paddle with **Detect controller buttons**, then bind it like one;
+   - **key … (keyboard):** the handheld's own software (Armoury Crate, Legion Space, Steam Input) sends a key. Map the button to a controller button there instead, or bind the key in the game's key bindings;
+   - **nothing:** the game never sees it. Map it to a controller button in the handheld's software.
+
 ## Steam Link and Steam Input
 
 1. Add WoW Forever to Steam as a non-Steam game, and start it through Steam.

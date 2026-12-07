@@ -6,7 +6,7 @@
 -- The modifier rows (shoulders, triggers, the paddles this pad has) show each button's role: A opens the role list
 -- (picking a role another button holds swaps the two). A paddle whose role is None gets layer cells like a D-pad row
 -- instead (its role list is in More); giving it a role back keeps those cells, unused. Presets, controller setup, Learn
--- and Reset are in More, and a focused cell's Healer mode switch first (Face.SetHealer, its badge on the cell). The setup guide's custom step runs here in guided mode: one role at a time, chosen by
+-- and Reset are in More, and a focused cell's Healer mode row first (its window, Panel/HealerWindow.lua; its badge on the cell). The setup guide's custom step runs here in guided mode: one role at a time, chosen by
 -- pressing the button.
 local _, ns = ...
 local UI = ns.UI
@@ -69,9 +69,12 @@ local DRAWING_PLACE = { (WIDTH - 400 * DRAWING_SCALE) / 2, (AREA_TOP + AREA_BOTT
 -- the drawing. Only controls the addon can set are listed: the D-pad and face buttons and the stick presses (cells)
 -- and the modifiers (their roles, which the layer headers follow); the game keeps the centre buttons to itself.
 local LEFT_ORDER = { "L1", "L2", "DU", "DR", "DD", "DL", "L3", "P2", "P4" }
-local RIGHT_ORDER = { "R1", "R2", "FT", "FR", "FB", "FL", "R3", "P1", "P3" }
--- The stick presses: cells without a crossbar slot, the same on every page, like a free paddle's.
-local STICKS = { L3 = true, R3 = true }
+local RIGHT_ORDER = { "R1", "R2", "TP", "FT", "FR", "FB", "FL", "R3", "P1", "P3" }
+-- The stick presses and the touchpad (PlayStation art only): cells without a crossbar slot, the same on every page,
+-- like a free paddle's.
+local STICKS = { L3 = true, R3 = true, TP = true }
+-- The touchpad row has no glyph of its own on the drawing: its line runs into the touchpad's, which lights up.
+local DRAWN_AT = { TP = "SEL" }
 -- A stick press nothing of ours takes over runs the game's own binding (the core context; the bar modifiers are
 -- bindings of their own, so it is the same on every bar): its cells show it, like the reserved face cells. Known
 -- actions by the game's own prompt name and gold action-bar art; another one by its binding name and the stick glyph.
@@ -193,7 +196,7 @@ B.NativeStick = nativeStick
 
 local function cellTip(cell)
 	local paddle, stick = UI.MOD_CODES[cell.code], STICKS[cell.code]
-	local kind = cell.reserved and L.FACE_SLOT or paddle and L.PADDLE_SLOT or stick and L.STICK_SLOT or L.CROSSBAR_SLOT
+	local kind = cell.reserved and L.FACE_SLOT or paddle and L.PADDLE_SLOT or cell.code == "TP" and L.TOUCHPAD_SLOT or stick and L.STICK_SLOT or L.CROSSBAR_SLOT
 	local choose = cell.slot and GetCursorInfo() and L.PLACE_HELD or L.CHOOSE_ACTION
 	local actions = { { "PAD1", choose }, { "PAD3", L.CLEAR_SLOT } }
 	if paddle then actions[3] = { "PAD4", L.PADDLE_ROLE } end
@@ -201,12 +204,15 @@ local function cellTip(cell)
 	lines[3] = UI.EntryOff(cell.entry)
 	if cell.entry and cell.entry.healer then lines[#lines + 1] = L.HEALER_ON end
 	-- A stick press is bound while any of its bars holds an action; then the empty ones do nothing.
-	if stick and cell.native then
+	if cell.entry and ns.Actions.WHOLE[cell.entry.id] then
+		lines[#lines + 1] = L.WHOLE_CELL
+	elseif stick and cell.native then
 		lines[#lines + 1] = string.format(L.STICK_NATIVE_CELL, UI.Name(cell.code), UI.Name(cell.code))
 	elseif stick then
 		lines[#lines + 1] = string.format(L.STICK_EMPTY, UI.Name(cell.code))
 		lines[#lines + 1] = string.format(L.STICK_NATIVE[cell.code], UI.Name(cell.code))
 	end
+	if cell.code == "TP" then lines[#lines + 1] = L.TOUCHPAD_LEFT end
 	return { title = boundName(cell) or L.EMPTY, lines = lines, actions = actions, side = cell.row.left and "left" or "right" }
 end
 
@@ -229,11 +235,11 @@ local function clearCell(cell)
 	if cell and cell.layer then UI.ActionPicker.ClearCell(cell) end
 end
 
--- More's Healer mode row (Bindings and Touch, first in the list): entry is what the button holds now; toggle() turns
--- it the other way. Greyed with the reason when that can't use it, or without the Rings module.
-function B.HealerMore(entry, toggle)
+-- More's Healer mode row (Bindings and Touch, first in the list): entry is what the button holds now; open() opens the
+-- Healer mode window. Greyed with the reason when that can't use it, or without the Rings module.
+function B.HealerMore(entry, open)
 	local on = entry and entry.healer
-	local row = { id = "healer", name = on and L.HEALER_ON or L.HEALER_OFF, atlas = ns.SlotView.BADGE_ATLAS, detail = on and L.HEALER_ON_TIP or L.HEALER_OFF_TIP, run = toggle }
+	local row = { id = "healer", name = on and L.HEALER_MORE_ON or L.HEALER_MORE_OFF, atlas = ns.SlotView.BADGE_ATLAS, detail = L.HEALER_MORE_TIP, run = open }
 	local ok, why = true, nil
 	if ns.Rings then ok, why = ns.Rings.HealerAllowed(entry) end
 	if ns.Rings and (on or ok) then return row end
@@ -302,16 +308,21 @@ local function fillCell(cell, faceAction)
 	cell.icon:SetDesaturated(UI.EntryOff(cell.entry) ~= nil)
 	cell.icon:ClearAllPoints()
 	cell.icon:SetTexCoord(0, 1, 0, 1)
-	if cell.entry then
+	-- A whole-button entry (Auto-run) in the game's own art, like the stick press's native one.
+	local whole = cell.entry and ns.Actions.WHOLE[cell.entry.id]
+	local art = cell.native and cell.native.atlas or whole and atlasExists(whole.atlas) and whole.atlas
+	if art then
+		cell.icon:SetPoint("TOPLEFT", NATIVE_INSET, -NATIVE_INSET)
+		cell.icon:SetPoint("BOTTOMRIGHT", -NATIVE_INSET, NATIVE_INSET)
+		cell.icon:SetAtlas(art)
+		cell.icon:Show()
+	elseif cell.entry then
 		cell.icon:SetPoint("TOPLEFT", 3, -3)
 		cell.icon:SetPoint("BOTTOMRIGHT", -3, 3)
 		cell.icon:SetTexture(ns.SlotView.EntryIcon(cell.entry))
 		cell.icon:Show()
 	elseif cell.native then
-		cell.icon:SetPoint("TOPLEFT", NATIVE_INSET, -NATIVE_INSET)
-		cell.icon:SetPoint("BOTTOMRIGHT", -NATIVE_INSET, NATIVE_INSET)
-		cell.icon:SetAtlas(cell.native.atlas)
-		cell.icon:SetShown(cell.native.atlas ~= nil)
+		cell.icon:Hide()
 	elseif cell.reserved then
 		local inset = SPECIAL_INSET[faceAction] or 0
 		cell.icon:SetPoint("TOPLEFT", inset, -inset)
@@ -404,7 +415,7 @@ function B.FocusLine(line, board, rowList, focusRow)
 		row.rule:SetVertexColor(RULE_TONE[1], RULE_TONE[2], RULE_TONE[3], 0.35)
 	end
 	local y = focusRow and focusRow.top + ROW_H
-	local points = focusRow and board:Curve(focusRow.code, focusRow.left and NAME_X + NAME_W or WIDTH - NAME_X - NAME_W, y)
+	local points = focusRow and board:Curve(DRAWN_AT[focusRow.code] or focusRow.code, focusRow.left and NAME_X + NAME_W or WIDTH - NAME_X - NAME_W, y)
 	if not points then return line:Hide() end
 
 	local inset = B.Inset(focusRow)
@@ -431,15 +442,18 @@ local function report(ok, err)
 	if not ok and err then ns.log(err) end
 end
 
-local function toggleHealer(cell)
-	local entry = cell.entry
-	report(ns.Face.SetHealer(cell.code, cell.layer, not (entry and entry.healer), page))
-end
-
--- More's middle row for a cell in Healer mode, under the Healer mode row: Cancel or Last target.
-local function healerLastMore(cell)
-	local on = cell.entry.healerLast
-	return { id = "healerlast", name = on and L.HEALER_LAST_ON or L.HEALER_LAST_OFF, detail = on and L.HEALER_LAST_ON_TIP or L.HEALER_LAST_OFF_TIP, run = function() report(ns.Face.SetHealerLast(cell.code, cell.layer, not on, page)) end }
+-- The Healer mode window for a cell, on the page shown. The cell's entry is read again on every redraw there.
+local function openHealer(cell)
+	local code, layer, shown = cell.code, cell.layer, page
+	UI.HealerWindow.Open({
+		owner = window, region = cell, title = layerLine(code, layer),
+		entry = function()
+			cell.entry = UI.ActionPicker.CellEntry(cell)
+			return cellAction(cell)
+		end,
+		setHealer = function(on) return ns.Face.SetHealer(code, layer, on, shown) end,
+		setMiddle = function(middle) return ns.Face.SetHealerMiddle(code, layer, middle, shown) end,
+	})
 end
 
 -- More's middle row for a cell or touch button that opens a ring (not Healer mode), under the Healer mode row: the
@@ -613,7 +627,8 @@ end
 local function drawFocus()
 	local focusRow = guided and rows[guided.detected] or not guided and window.focus and window.focus.region and window.focus.region.row
 	local active = guided and function(code) return UI.MOD_CODES[code] end or nil
-	drawing:Style(active, focusRow and { [focusRow.code] = true } or {}, focusRow and focusRow.code, false)
+	local control = focusRow and (DRAWN_AT[focusRow.code] or focusRow.code)
+	drawing:Style(active, control and { [control] = true } or {}, control, false)
 	B.FocusLine(curve, drawing, rows, focusRow and focusRow:IsShown() and focusRow or nil)
 	drawNames()
 end
@@ -1106,8 +1121,7 @@ local function setup()
 		local region = window.focus and window.focus.region
 		local row = region and region.layer and region.row
 		local paddleRow = row and UI.MOD_CODES[row.code] and row
-		if row then entries[1] = B.HealerMore(cellAction(region), function() toggleHealer(region) end) end
-		if row and region.entry and region.entry.healer and ns.Rings then entries[2] = healerLastMore(region) end
+		if row then entries[1] = B.HealerMore(cellAction(region), function() openHealer(region) end) end
 		if row then entries[#entries + 1] = B.RingMiddleMore(region.entry) end
 		if paddleRow then entries[#entries + 1] = { id = "paddlerole", name = string.format(L.ROLES_TITLE, UI.Name(paddleRow.code)), detail = L.PADDLE_ROLE_TIP, run = function() openRoles(paddleRow, region) end } end
 		for _, name in ipairs({ "native", "split" }) do

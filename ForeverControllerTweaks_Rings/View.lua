@@ -734,6 +734,10 @@ local frame = Rings.Frame()
 local display = View.Wheel(frame)
 display:SetPoint("CENTER", frame, "CENTER")
 display:SetFrameLevel(frame:GetFrameLevel() + 1)
+-- A healer ring's lit place's name, just under its places: the game's normal font at its tooltip title's size.
+display.name = display:CreateFontString(nil, "OVERLAY", "GameTooltipHeaderText")
+display.name:SetPoint("TOP", display, "CENTER", 0, -(GEO.COMPACT_R + HEAL.OVER / 2 + 4))
+display.name:Hide()
 
 local views = {}
 local drawn, focused, dirty, rangeIn = {}, nil, false, 0
@@ -786,13 +790,31 @@ local function actionTip(i)
 	end)
 end
 
--- Last target with nothing aimed (design/1.5.0.md 6.2): the remembered place lights with the aimed border and gets the
--- tooltip while its unit can be helped, as a middle release casts there; no indicator, arrow or sound.
+-- Last target or Yourself with nothing aimed (design/1.5.0.md 6.2): the remembered place (or You) lights with the aimed
+-- border and gets the tooltip while its unit can be helped, as a middle release casts there; no indicator, arrow or
+-- sound.
 local function lightLast()
 	local i = drawn.last
 	local place = i and views[i] and views[i].pickable and i or nil
 	if place then views[place].heal.over:Show() end
 	healerTip(place)
+end
+
+-- The lit place's name (no realm) in its class colour under a healer ring: the aimed place, or with nothing aimed the
+-- middle's; none while nothing is lit or Rings.HealerNames is off. The name and class may be secret: the name goes
+-- straight into the text, a secret class counts as unknown.
+local function drawName()
+	local ring, i = drawn.ring, focused or drawn.last
+	local view = ring and ring.healer and i and i > 0 and Rings.HealerNames() and views[i]
+	local unit = view and view.pickable and Rings.HealerUnits[i]
+	display.name:SetShown(not not unit)
+	if not unit then return end
+	display.name:SetText((UnitName(unit)))
+	local _, class = UnitClass(unit)
+	class = plain(class)
+	local color = class and RAID_CLASS_COLORS[class]
+	if color then return display.name:SetTextColor(color.r, color.g, color.b) end
+	display.name:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
 end
 
 -- A healer place plays the cast fill only on the place picked last: every place casts the same spell, at its unit.
@@ -811,6 +833,7 @@ local function drawHealers()
 			view.heal.castFill:Refresh()
 		end
 	end
+	drawName()
 	if focused and focused > 0 then return View.Highlight(display, ring.count, focused, false) end
 	if focused then return end
 	View.Highlight(display, ring.count, nil, false)
@@ -829,6 +852,7 @@ local function focus(i)
 	View.Highlight(display, ring and ring.count, ring and i, view and view.cant or false)
 	View.DrawHub(display, not i and drawn.hub or nil)
 	if i and drawn.mode == "hold" then sound(SOUNDKIT.GAMEPAD_RADIAL_MENU_HIGHLIGHT) end
+	drawName()
 	if not (ring and ring.healer) then return end
 	if i then healerTip(i) else lightLast() end
 end
@@ -851,7 +875,7 @@ local function draw(id, mode, side, layer, kind)
 	View.DrawCentre(display, compact and (healer and Rings.Icon(ring) or Rings.LiveIcon(id)), kind == "dpad" and "square" or "circle", layer)
 	local last = not (healer or compact) and ring.middle == "last" and Rings.LastIndex(ring)
 	drawn.hub = last and ring.slots[last] or nil
-	drawn.last = healer and ring.middle == "last" and Rings.LastIndex(ring) or nil
+	drawn.last = healer and (ring.middle == "self" and Rings.SELF_SLOT or ring.middle == "last" and Rings.LastIndex(ring)) or nil
 	for i = 1, Rings.MAX_SLOTS do
 		local view = views[i]
 		-- A healer place shows its unit, not the action every place fires.
@@ -882,6 +906,7 @@ display:SetScript("OnHide", function()
 	if openMode == "hold" then Rings.HoldStick(frame:GetAttribute("ps-aimside") or "right", frame:GetAttribute("ps-aim")) end
 	tip(nil)
 	View.DrawHub(display, nil)
+	display.name:Hide()
 	display.healer = nil
 	listenHealer(false)
 	drawn, focused, openMode, hovered = {}, nil, nil, nil

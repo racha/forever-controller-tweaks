@@ -137,10 +137,12 @@ local function growth(ticks)
 	collectgarbage("restart")
 	return grew
 end
-local idle = growth(30)
+-- The least of a few runs: a run can catch a one-off allocation (LuaJIT compiling a trace).
+local function least(ticks) return math.min(growth(ticks), growth(ticks), growth(ticks)) end
+local idle = least(30)
 ns.whenPadFree("w1", job("w1"))
 ns.whenPadFree("w2", job("w2"))
-local waiting = growth(30)
+local waiting = least(30)
 W.padFree = true
 W.run()
 assert(waiting - idle < 2, "about 0 KB more than idle while waiting, was " .. (waiting - idle))

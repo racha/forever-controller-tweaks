@@ -123,6 +123,22 @@ Pressing a stick can hold actions too. **L3** has a row at the bottom of the lef
 - While nothing of yours is on a stick press, its cells show the game's own action (**Auto-run**, **Ping**) on every bar.
 - A ring set to **Dynamic** opened from a stick press aims with the other stick.
 
+### Touchpad
+
+On a PlayStation pad (DualSense, DualShock 4), the **Touchpad** row at the bottom of the right column holds actions like L3 and R3: a cell per bar, the same on every crossbar page.
+
+- It's the **right half** of the touchpad click. The left half stays the game's own.
+- The touchpad is taken over only while one of its bars holds an action; with nothing on it, it does what it did before.
+- The row shows only with PlayStation button labels.
+
+### Auto-run on another button
+
+**Auto-run** (Movement in the action picker) can go on a back paddle without a role, **L3**, **R3** or the **Touchpad** row.
+
+- It takes the whole button: the same on every bar, since the game runs Auto-run only from a button of its own. Pick another action on any of its bars, or clear it, and every bar is free again.
+- Face and D-pad cells show it greyed, with the reason. Touch buttons and ring slots don't offer it.
+- Works in combat. In a vehicle, an override or possess bar, or a pet battle, it does nothing, like the other moved buttons.
+
 ### Action picker
 
 - **L1 / R1** switch categories: Spells, Items, Mounts, Macros, Movement, Targeting, Combat, Windows, Misc, AddOns and Rings.
@@ -199,6 +215,7 @@ Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rin
 - **Show:** how the ring stays up, per ring.
   - **Toggle** (the default): a press opens the ring, and it stays open until you use a slot, press its button again or press **Circle**.
   - **Hold:** the ring shows only while you hold its button.
+- **After a pick** (Toggle rings only): **Close** (the default) closes the ring when you use a slot. **Stay open** keeps it up, aimed back at the middle, so you can use another slot; **Circle**, its button again or a click outside closes it.
 - **Style:** how the ring looks, per ring. **Full** (the default) is the game's radial wheel, with each slot's name. **Compact** is the small round picker the game uses for flyouts (the aura and stance picker). It opens on the crossbar button you pressed, with the ring's icon and that bar's modifier buttons in the middle; the slot you aim at gets the highlight and an arrow points at it. From a touch button it opens in the middle of the screen. Both aim the same way.
 - **Middle:** what letting go in the middle does, per ring. **Cancel** (the default): nothing. **Use last**: the slot you used last on this character fires (a Hold ring let go in the middle, or **Cross** with nothing aimed), and the buttons that open the ring show its icon. The ring's middle shows it too while nothing is aimed. Changing or emptying that slot forgets it. A Toggle ring still only opens on its button. You can also switch it from a button that opens the ring: **Triangle** on the cell in Bindings or Touch has a **Middle** row; it changes the ring itself, for every button that opens it.
 - **Using a ring:** put **Open ring** on any face, D-pad or touch cell in Bindings or Touch. In **Full** the ring looks like the game's own radial menu. Flick the stick to a slot and let the stick go to use it. Letting go of the button and the stick at the same moment uses it too.
@@ -218,7 +235,7 @@ Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rin
 
 Any button that holds a heal can open a ring of your group instead: aim at someone and let go to cast on them.
 
-- **Turning it on:** in **Bindings** focus the cell and press **Triangle**: **Healer mode: Off** is the first row in More. Pick it to turn it on, and again to turn it off. In the **Touch** tab it works the same on a touch button. A green cross marks the button in Bindings, in Touch and on your crossbar.
+- **Turning it on:** in **Bindings** focus the cell and press **Triangle**: **Healer mode: Off…** is the first row in More. Pick it to open the **Healer mode** window for that button, then tick **Healer mode**. In the **Touch** tab it works the same on a touch button. A green cross marks the button in Bindings, in Touch and on your crossbar.
 - **What can use it:** spells, spell groups (Highest Rank) and items. Anything else shows the row in grey, with what the button holds.
 - **A crossbar slot:** turning it on keeps the spell where it is, and the ring always casts whatever spell is on that slot. Healer mode belongs to the button, its page and your current spec: the other pages and your other spec keep their own. A damage spell on the slot casts normally; Healer mode comes back when a heal is there again. Turn it off and the slot casts on your target again.
 - **Using it:** hold the button. A small round ring opens on it, with the spell in the middle and 7 places: **You** at the top, then **Party 1** to **Party 4**, **Target** and **Focus**, clockwise. In a raid the party places are your own subgroup. Aim with the right stick on a D-pad button or a paddle, the left stick on a face button. The person you aim at gets the gold border and the game's own tooltip. Let go to cast on them; let go in the middle and nothing is cast.
@@ -229,10 +246,19 @@ Any button that holds a heal can open a ring of your group instead: aim at someo
   - a heal absorb as a darker stretch at the end of the health;
   - a red pulse under 30% health;
   - a tinted glow and the type icon when they have a debuff you can dispel.
-- **Last target:** in **Bindings**, on a button in Healer mode, **Triangle** shows **Middle: Cancel** under the Healer mode row. Pick it to switch to **Middle: Last target**: letting go in the middle then casts on the place you last healed with that button (it remembers the place, like Party 2, not the person). While you hold the ring with the stick in the middle, that place lights up with its tooltip. If that unit can't be helped now, nothing is cast. Per button and per character; off by default.
+- **The Healer mode window** shows the button's spell, and:
+  - **This button:** **Healer mode** on or off, and **Let go in the middle** (in Bindings):
+    - **Cancel** (the default): nothing is cast.
+    - **Last target:** casts on the place you last healed with that button (it remembers the place, like Party 2, not the person). If that unit can't be helped now, nothing is cast.
+    - **Yourself:** casts on you.
+
+    While you hold the ring with the stick in the middle, that place lights up with its tooltip. **Cross** with nothing aimed does the same. Per button and per character.
+  - **All Healer mode buttons:** **Show the name of who you aim at**. Under the ring, the name of the person you aim at (or who letting go in the middle casts on) shows in their class colour. On by default; for every Healer mode button of this character.
+
+  The D-pad, **Cross** and **Circle** work as in the settings tabs; **Circle** closes it. The mouse works too.
 - **Touch:** a tap opens the ring, a tap on a place casts there.
 - **Mouse:** point at a place to see that person's tooltip, click it to cast on them. Letting go of the button with the stick centred casts on the place under the pointer.
-- Apart from Last target there are no settings: it always shows while held and always aims with the stick for that button. It works in combat; switching it on or off is out of combat. It needs the Rings module.
+- Apart from the window's settings it always shows while held and always aims with the stick for that button. It works in combat; switching it on or off is out of combat. It needs the Rings module.
 
 ## Tweaks
 
@@ -307,6 +333,7 @@ These are in the action picker for any face, D-pad or paddle cell, touch button 
 | Combat | **Best healing potion**, **Best mana potion**, **Best grenade** | Uses the best one in your bags you can use; works in combat |
 | Combat | **Best bandage** | Your best bandage, on your friendly target, else on yourself; works in combat |
 | Movement | **Look behind (hold)** | The camera turns round while you hold the button |
+| Movement | **Auto-run** | The game's auto-run; only on a paddle, L3, R3 or the Touchpad, and it takes the whole button |
 | Windows | **Peek map (hold)** | The map shows while you hold the button |
 | Targeting | **Mark next** | The next raid mark on your target, in kill order (skull, cross, square…), in combat too; back to skull after combat |
 | Misc | **Sort bags** | Sorts your bags |
@@ -430,6 +457,7 @@ If the account macros are full, nothing is written (never half a copy) and the w
 | The addon says the Gamepad UI is off | Options → Gamepad → Enable Gamepad UI (Beta) |
 | The controller isn't recognised | Pick its type from the cards, or `/fct detect` |
 | A bumper or trigger does the wrong thing | More → Learn controller |
+| An extra button (ROG Ally M1 / M2, Legion Go, Steam Deck back grips) does nothing | `/fct buttons`, then press it within 10 s: see [Controllers](controllers.md#handhelds) |
 | The shortcut doesn't open the settings | Use `/fct` or the minimap button, then check the controller type |
 | A game action does nothing | Check your macro list (Esc → Macros) for free slots |
 | A moved action does nothing | Check keyboard bars 6–8 have free slots (slots 145–180) |

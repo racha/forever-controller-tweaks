@@ -606,6 +606,39 @@ The on-screen keyboard in a chat box.
 3. **Undo.** Clear a cell on page 1, flip to page 2, More → Undo: the action comes back on page 1, and page 2 is unchanged. Clear a cell, switch profile: Undo isn't offered.
 4. **Potions and food.** With no Best potion or Eat & drink bound, nothing changes. Bind one and press it: it uses your best one.
 
+## S. 1.5.7
+
+### S1. Built-in item actions
+
+Put **Best healing potion**, **Best bandage**, **Eat & drink**, **Quest item** and **Mark next** on a crossbar slot, a remapped face button, a ring slot and a touch button. Press each: it uses the item (Mark next marks your target), in combat too, except Eat & drink. Best bandage with a friendly target bandages them, else you.
+
+### S2. Touchpad (DualSense or DualShock 4)
+
+1. Bindings shows a **Touchpad** row; with Xbox labels it doesn't.
+2. With nothing on it, the touchpad click does what it did before.
+3. Put a spell on the Touchpad's base bar and another on L2's: the right half of the click casts each, the left half still does the game's thing.
+
+### S3. Auto-run
+
+1. Put **Auto-run** on L3, R3, the Touchpad and a paddle without a role: each toggles auto-run on every bar, in combat too. Face and D-pad cells show it greyed with the reason.
+2. Put another action on one bar of that button: every bar is free again.
+3. Get on a vehicle: the button does nothing there.
+
+### S4. Healer mode window
+
+1. **Triangle → Healer mode…** opens the window; D-pad, Cross, Circle and the mouse work. Opening and closing changes nothing.
+2. **Yourself:** let go in the middle: the heal lands on you, in and out of combat. **You** lights up while the stick is in the middle.
+3. In a group, the name of who you aim at shows under the ring in class colour. Untick **Show the name of who you aim at**: it's gone on every Healer mode button.
+4. Sync to a computer on 1.5.7-beta.2: the button there is in Healer mode with Cancel, and nothing errors.
+
+### S5. Stay open
+
+A Toggle ring set to **Stay open**: use a slot with the stick, with Cross and with a click: it fires and the ring stays, aimed at the middle. Circle, the button again and a click outside close it. A Hold ring is unchanged.
+
+### S6. `/fct buttons`
+
+`/fct buttons`, then press a face button, a paddle and a keyboard key: each prints a line; after 10 s it stops. In combat it refuses to start.
+
 ## Reporting results
 
 In a pull request or issue, list the parts you ran and the controllers you used, and say whether `taint.log` was clean. Attach screenshots of anything that looks wrong, with character names and chat cropped out.

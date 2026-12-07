@@ -23,6 +23,8 @@ local STRINGS = {
 	RINGS_STICK_TIP = "The stick that aims while you hold the button. Dynamic: right on a D-pad button, left on a face button.",
 	RINGS_SHOW = "Show", RINGS_SHOW_NAMES = { toggle = "Toggle", hold = "Hold" },
 	RINGS_SHOW_TIP = "Toggle: a press opens the ring until you use a slot, press the button again or B. Hold: the ring shows while you hold the button; let go to use the slot you aim at.",
+	RINGS_STAY = "After a pick", RINGS_STAY_NAMES = { close = "Close", stay = "Stay open" },
+	RINGS_STAY_TIP = "Toggle rings. Close: using a slot closes the ring. Stay open: it stays up, aimed back at the middle, until B, its button again or a click outside.",
 	RINGS_STYLE = "Style", RINGS_STYLE_NAMES = { full = "Full", compact = "Compact" },
 	RINGS_STYLE_TIP = "Full: the radial wheel, with names. Compact: like the game's radial flyout, the aura and stance picker.",
 	RINGS_MIDDLE = "Middle", RINGS_MIDDLE_NAMES = { cancel = "Cancel", last = "Use last" },
@@ -39,18 +41,17 @@ local GEO = Rings.GEO
 -- the right, each under its section pill.
 local LEFT_X, TOP_Y, LEFT_W, RIGHT_X, RIGHT_W, BOX_H, PILL_W = 24, 84, 300, 344, 832, 526, 197
 local ROW_W, ROW_H, ROW_PITCH, LIST_Y = 268, 28, 30, TOP_Y + 58
--- The preview area: the in-game wheel scaled to fit it.
-local PREVIEW_Y, PREVIEW = TOP_Y + 58, 256
--- Five setting rows and the buttons under the preview, inside the box (it ends at TOP_Y + BOX_H = 610).
-local STEP_Y = PREVIEW_Y + PREVIEW + 14
+-- The preview area: the in-game wheel scaled to fit it (the compact flyout, GEO.FLY, at its in-game size).
+local PREVIEW_Y, PREVIEW = TOP_Y + 58, 224
+-- Up to six setting rows and the buttons under the preview, inside the box (it ends at TOP_Y + BOX_H = 610). After a
+-- pick shows only on a Toggle ring: the rows under it move up into its place otherwise.
+local STEP_Y, ROW_STEP = PREVIEW_Y + PREVIEW + 14, 32
 -- A setting row's control starts CONTROL_X in: the Slots slider SLIDER_W wide, the other rows' dropdown values STICK_W.
-local STICK_Y, SETTING_W, CONTROL_X, SLIDER_W, STICK_W = STEP_Y + 32, 360, 120, 180, 140
-local SHOW_Y = STICK_Y + 32
-local MIDDLE_Y = SHOW_Y + 32
-local STYLE_Y = MIDDLE_Y + 32
-local BUTTONS_Y, BUTTON_W = STYLE_Y + 36, 140
+local STICK_Y, SETTING_W, CONTROL_X, SLIDER_W, STICK_W = STEP_Y + ROW_STEP, 360, 120, 180, 140
+local SHOW_Y = STICK_Y + ROW_STEP
+local BUTTONS_Y, BUTTON_W = SHOW_Y + 4 * ROW_STEP + 4, 140
 
-local window, markerRow, countText, rows, newRow, ringPill, preview, wheel, slotButtons, emptyText, stepRow, stickRow, showRow, middleRow, styleRow, buttons, renameBox
+local window, markerRow, countText, rows, newRow, ringPill, preview, wheel, slotButtons, emptyText, stepRow, stickRow, showRow, stayRow, middleRow, styleRow, buttons, renameBox
 local selected, focusedSlot
 
 local function report(ok, err)
@@ -99,6 +100,18 @@ local function choice(values, field, set, names)
 end
 local stickChoice, showChoice = choice(Rings.STICKS, "stick", Rings.SetStick, L.RINGS_STICK_NAMES), choice(Rings.SHOWS, "show", Rings.SetShow, L.RINGS_SHOW_NAMES)
 local styleChoice, middleChoice = choice(Rings.STYLES, "style", Rings.SetStyle, L.RINGS_STYLE_NAMES), choice(Rings.MIDDLES, "middle", Rings.SetMiddle, L.RINGS_MIDDLE_NAMES)
+-- After a pick: ring.stay true is Stay open, nil Close.
+local stayChoice = {
+	options = function()
+		local ring = Rings.Get(selected)
+		if not (ring and editable()) then return {} end
+		return { L.RINGS_STAY_NAMES.close, L.RINGS_STAY_NAMES.stay }, ring.stay and 2 or 1
+	end,
+	pick = function(index)
+		local ring = Rings.Get(selected)
+		if ring and editable() then report(Rings.SetStay(ring.id, index == 2)) end
+	end,
+}
 
 -- The ring marker (ns.db.ringMarker: nil or true on, false off), account-wide; textures only, so in combat too.
 local function toggleMarker()
@@ -453,6 +466,17 @@ local function drawRing()
 	stepRow:SetShown(ring ~= nil)
 	stickRow:SetShown(ring ~= nil)
 	showRow:SetShown(ring ~= nil)
+	local toggle = ring and ring.show == "toggle"
+	stayRow:SetShown(not not toggle)
+	-- Under Show: After a pick on a Toggle ring only, then Middle and Style.
+	local y = SHOW_Y
+	for _, row in ipairs({ stayRow, middleRow, styleRow }) do
+		if row ~= stayRow or toggle then
+			y = y + ROW_STEP
+			row:ClearAllPoints()
+			UI.At(row, window, RIGHT_X + (RIGHT_W - SETTING_W) / 2, y)
+		end
+	end
 	middleRow:SetShown(ring ~= nil)
 	styleRow:SetShown(ring ~= nil)
 	for _, button in pairs(buttons) do button:SetEnabled(ring ~= nil) end
@@ -468,6 +492,7 @@ local function drawRing()
 	stepRow.control:Set(ring.count)
 	stickRow.control:Set(L.RINGS_STICK_NAMES[ring.stick])
 	showRow.control:Set(L.RINGS_SHOW_NAMES[ring.show])
+	stayRow.control:Set(L.RINGS_STAY_NAMES[ring.stay and "stay" or "close"])
 	middleRow.control:Set(L.RINGS_MIDDLE_NAMES[ring.middle])
 	styleRow.control:Set(L.RINGS_STYLE_NAMES[ring.style])
 	local n, compact = ring.count, ring.style == "compact"
@@ -567,6 +592,12 @@ local function refresh()
 		cursorX = 0, choice = true, onFocus = function(on) showRow.wash:SetShown(on) showRow.control:SetFocused(on) end,
 		tip = { title = L.RINGS_SHOW, lines = { L.RINGS_SHOW_TIP }, side = "right" },
 	})
+	if stayRow:IsShown() then
+		nodes[#nodes + 1] = UI.Node(window, stayRow, function() stayRow.control:Open() end, {
+			cursorX = 0, choice = true, onFocus = function(on) stayRow.wash:SetShown(on) stayRow.control:SetFocused(on) end,
+			tip = { title = L.RINGS_STAY, lines = { L.RINGS_STAY_TIP }, side = "right" },
+		})
+	end
 	nodes[#nodes + 1] = UI.Node(window, middleRow, function() middleRow.control:Open() end, {
 		cursorX = 0, choice = true, onFocus = function(on) middleRow.wash:SetShown(on) middleRow.control:SetFocused(on) end,
 		tip = { title = L.RINGS_MIDDLE, lines = { L.RINGS_MIDDLE_TIP }, side = "right" },
@@ -674,10 +705,14 @@ local function build()
 	showRow = settingRow(SHOW_Y, L.RINGS_SHOW)
 	showRow.control = UI.Dropdown(showRow, STICK_W, showChoice)
 	showRow.control:SetPoint("LEFT", showRow, "LEFT", CONTROL_X, 0)
-	middleRow = settingRow(MIDDLE_Y, L.RINGS_MIDDLE)
+	-- Placed under Show by drawRing.
+	stayRow = settingRow(SHOW_Y, L.RINGS_STAY)
+	stayRow.control = UI.Dropdown(stayRow, STICK_W, stayChoice)
+	stayRow.control:SetPoint("LEFT", stayRow, "LEFT", CONTROL_X, 0)
+	middleRow = settingRow(SHOW_Y, L.RINGS_MIDDLE)
 	middleRow.control = UI.Dropdown(middleRow, STICK_W, middleChoice)
 	middleRow.control:SetPoint("LEFT", middleRow, "LEFT", CONTROL_X, 0)
-	styleRow = settingRow(STYLE_Y, L.RINGS_STYLE)
+	styleRow = settingRow(SHOW_Y, L.RINGS_STYLE)
 	styleRow.control = UI.Dropdown(styleRow, STICK_W, styleChoice)
 	styleRow.control:SetPoint("LEFT", styleRow, "LEFT", CONTROL_X, 0)
 	buttons = {}

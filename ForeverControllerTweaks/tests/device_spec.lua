@@ -206,4 +206,53 @@ do
 	assert(H1.said("selftest: device 5: raw none; mapped name=Xbox Wireless Controller labelStyle=Letters buttons=32") and H1.said("selftest: resolved: none"), "selftest prints each device's raw and mapped state")
 end
 
+-- /fct buttons: a raw button prints once on its down edge with the game key it mapped to, a key prints as keyboard,
+-- combat refuses, and it ends after 10 s.
+do
+	local HB = harness(dir)
+	local create = CreateFrame
+	function CreateFrame(...)
+		local f = create(...)
+		function f:EnableKeyboard(on) self.keyboard = on end
+		function f:EnableGamePadButton(on) self.pad = on end
+		function f:SetPropagateKeyboardInput(on) self.propagate = on end
+		return f
+	end
+	local pad = HB.pads[1]
+	pad.buttons = {}
+	for i = 1, 32 do pad.buttons[i] = false end
+	C_GamePad.GetDeviceMappedState = function(id) return id == 1 and { labelStyle = "Shapes", buttons = HB.copy(pad.buttons) } end
+	C_GamePad.ButtonIndexToBinding = function(index) return index == 15 and "PADPADDLE1" or "PAD" .. index end
+	HB.login()
+
+	HB.combat = true
+	HB.slash("buttons")
+	assert(HB.said("buttons: out of combat only%.") and not HB.said("press each button"), "combat refuses")
+	HB.combat = false
+
+	HB.slash("buttons")
+	assert(HB.said("buttons: press each button now %(10 s%)%."))
+	local frame = HB.frames[#HB.frames]
+	assert(frame.keyboard and frame.pad and frame.propagate and frame.shown)
+	pad.rawButtons[17], pad.buttons[16] = true, true
+	HB.run(1)
+	assert(HB.count("buttons: raw button 16 %-> PADPADDLE1$") == 1, "held: printed once")
+	pad.rawButtons[17], pad.buttons[16] = false, false
+	pad.rawButtons[21] = true
+	HB.run(0.2)
+	pad.rawButtons[21] = false
+	assert(HB.said("buttons: raw button 20 %-> %(nothing%)$"))
+	frame.scripts.OnKeyDown(frame, "ENTER")
+	frame.scripts.OnKeyDown(frame, "LSHIFT")
+	frame.scripts.OnKeyDown(frame, "F13")
+	frame.scripts.OnGamePadButtonDown(frame, "PAD6")
+	assert(HB.said("buttons: key F13 %(keyboard%)$") and HB.said("buttons: game key PAD6$") and not HB.said("ENTER") and not HB.said("LSHIFT"))
+	HB.run(9)
+	assert(HB.said("buttons: done%.$") and not frame.shown and not frame.keyboard and not frame.pad, "stops after 10 s")
+	pad.rawButtons[17] = true
+	HB.run(0.2)
+	assert(HB.count("buttons: raw button 16") == 1, "nothing after the stop")
+	CreateFrame = create
+end
+
 io.stdout:write("device_spec: all checks passed\n")

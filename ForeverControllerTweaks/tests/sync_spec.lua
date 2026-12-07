@@ -310,6 +310,21 @@ do
 	check("slim entries keep the id and flags, per page", holy.id == "spellgroup:Holy Light" and holy.healer and holy.healerLast and holy.specs[2] == "last" and holy.name == nil and holy.kind == nil and cells.FB.R[3].id == holy.id)
 	check("a plain slim entry is its id", cells.DR.T[2] == "ring:1" and s["r:Player-0-Ann"].list[1].slots[1] == "spell:20271")
 	check("a kind the id doesn't say is kept", s["tb:Player-0-Ann:054c/0ce6"].bars.left[1].T.kind == "game" and s["t:Player-0-Ann"].bars == nil)
+	-- Yourself (Healer mode's middle) beside the specs flag: on the wire and back, as every flag.
+	local yourself = { id = "spell:2061", native = true, healer = true, healerMiddle = "self", specs = { [1] = "on" }, middles = { [1] = "self" } }
+	local wire = Sync.Sections({ chars = { ["Player-0-Y"] = { cells = { p9 = { DL = { T = yourself } } } } } }, {})["b:Player-0-Y:p9"]
+	local sent = wire.DL.T.id and wire.DL.T or select(2, next(wire.DL.T))
+	check("Yourself goes on the wire", sent.healerMiddle == "self" and sent.specs[1] == "on" and sent.middles[1] == "self")
+	Sync.PutAll({ ["b:Player-0-Y:p9"] = Sync.Decode(Sync.Encode(wire)) })
+	local back = db.chars["Player-0-Y"].cells.p9.DL.T
+	back = back.id and back or select(2, next(back))
+	check("Yourself comes back", back.healerMiddle == "self" and back.specs[1] == "on" and back.middles[1] == "self")
+	local stay = { id = 1, name = "Pots", count = 4, stick = "right", show = "toggle", style = "full", middle = "cancel", stay = true, slots = {} }
+	local names = Sync.Sections({ chars = { ["Player-0-Y"] = { rings = { nextId = 2, list = { stay }, healerNames = false } } } }, {})["r:Player-0-Y"]
+	check("the aimed-name switch and After a pick go with the rings", names.healerNames == false and names.list[1].stay == true)
+	Sync.PutAll({ ["r:Player-0-Y"] = Sync.Decode(Sync.Encode(names)) })
+	check("and come back", db.chars["Player-0-Y"].rings.healerNames == false and db.chars["Player-0-Y"].rings.list[1].stay == true)
+	db.chars["Player-0-Y"] = nil
 	check("no empty bindings section until it synced once", Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, {})["b:Player-0-X:054c/0ce6"] == nil and Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, { ["b:Player-0-X:054c/0ce6"] = "{}" })["b:Player-0-X:054c/0ce6"] ~= nil)
 end
 
