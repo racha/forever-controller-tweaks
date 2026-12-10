@@ -53,7 +53,7 @@ local VIA = { PARTY = "group", RAID = "group", INSTANCE_CHAT = "group", GUILD = 
 -- Needs that name a passing state rather than a standing condition: a line that asks for one fits the moment.
 local MOMENT = {
 	lowMana = true, lowHealth = true, elite = true, vendor = true, trainer = true, flight = true, questgiver = true, night = true, questDone = true,
-	questShared = true, wiped = true,
+	questShared = true, wiped = true, ["guide:accept"] = true, ["guide:turnin"] = true, ["guide:hearth"] = true, ["guide:fly"] = true, ["guide:goto"] = true,
 }
 local BUCKETS = { "battleground", "dungeon", "raid", "city", "group", "world" }
 local LEARN_TOKENS = { "instance", "subzone", "zone", "target" }
@@ -82,6 +82,7 @@ local function flagsOf(ctx)
 	flags[ctx.role or "damage"] = true
 	if npc and npc.kind then flags[npc.kind] = true end
 	if ctx.time then flags[ctx.time] = true end
+	if ctx.guide then flags["guide:" .. ctx.guide.kind] = true end
 	return flags
 end
 
@@ -93,7 +94,7 @@ local ACTIVE = {
 	dungeon = function(c) return c.instance == "party" end,
 	raid = function(c) return c.instance == "raid" or c.group == "raid" and c.instance == "none" end,
 	quest = function(c) return c.quest ~= nil end,
-	progress = function(c) return c.quest ~= nil end,
+	progress = function(c) return c.quest ~= nil or c.guide ~= nil end,
 	whisper = function(c) return c.field == "whisper" end,
 	friend = function(c)
 		local target = c.target
@@ -128,7 +129,7 @@ local function valuesOf(ctx)
 		enemy = target and target.hostile and not target.dead and name, npc = npc and npc.name, zone = zone, subzone = subzone ~= zone and subzone,
 		instance = ctx.instanceName, quest = quest and (quest.link or quest.title), class = ctx.className, role = ROLE[ctx.role], player = ctx.me,
 		level = ctx.level, time = ctx.time, spec = ctx.spec, myrole = ROLE[ctx.assigned or ctx.specRole], ilvl = ctx.ilvl, spot = subzone or zone,
-		coords = ctx.coords,
+		coords = ctx.coords, place = ctx.guide and ctx.guide.place,
 	}
 end
 

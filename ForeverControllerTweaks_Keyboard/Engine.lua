@@ -173,6 +173,37 @@ function K.SetAt(x, y)
 	return math.floor(((angle(x, y) + 22.5) % 360) / 45) + 1
 end
 
+-- The channel list's choices: the channels the player can speak in now, in this order, at most 8 ({ label, channel, off }).
+-- s: a Keyboard/Context.lua snapshot (secret values already read as nil). A whisper needs a player other than you of
+-- your faction (target, then the last whisperer, then focus), each listed once. combat: say, yell and numbered
+-- channels are off, as the keyboard's combat send has only party, raid, instance, guild and whispers.
+K.RING_LABELS = { SAY = "Say", PARTY = "Party", RAID = "Raid", INSTANCE_CHAT = "Instance", GUILD = "Guild", YELL = "Yell", WHISPER = "Whisper %s" }
+K.RING_COMBAT = { PARTY = true, RAID = true, INSTANCE_CHAT = true, GUILD = true, WHISPER = true }
+
+function K.ChannelChoices(s, combat)
+	local list, whispered = {}, {}
+	local function add(label, channel)
+		if #list >= 8 or not K.SwitchCommand(channel) then return end
+		list[#list + 1] = { label = label, channel = channel, off = combat and not K.RING_COMBAT[channel.kind] or false }
+	end
+	local function whisper(name, short)
+		if type(name) ~= "string" or name == "" or whispered[name:lower()] then return end
+		whispered[name:lower()] = true
+		add(K.RING_LABELS.WHISPER:format(short or name:match("^[^-]+")), { kind = "WHISPER", target = name })
+	end
+	local function unit(u) if u and u.player and u.ally and not u.self then whisper(u.full, u.name) end end
+	add(K.RING_LABELS.SAY, { kind = "SAY" })
+	if s.groupChannel then add(K.RING_LABELS.PARTY, { kind = "PARTY" }) end
+	if s.groupChannel and s.groupChannel ~= "PARTY" then add(K.RING_LABELS[s.groupChannel], { kind = s.groupChannel }) end
+	if s.guild then add(K.RING_LABELS.GUILD, { kind = "GUILD" }) end
+	unit(s.target)
+	whisper((s.whisperers or {})[1])
+	unit(s.focus)
+	add(K.RING_LABELS.YELL, { kind = "YELL" })
+	for _, joined in ipairs(s.joined or {}) do add(joined.id .. ". " .. joined.name, { kind = "CHANNEL", id = joined.id }) end
+	return list
+end
+
 -- Right stick: [top, right, bottom, left] sectors of 90°; nil at or below threshold (KEY_HOVER by default).
 function K.KeyAt(x, y, threshold)
 	if math.sqrt(x * x + y * y) <= (threshold or K.KEY_HOVER) then return end
@@ -455,7 +486,7 @@ end
 -- Settings and their defaults (ForeverControllerTweaksDB.keyboard).
 K.BUTTONS = {
 	space = "PAD1", send = "PAD2", erase = "PAD3", close = "PAD4", shift = "PADLTRIGGER", symbols = "PADRTRIGGER",
-	insert = "PADRSHOULDER", prev = "PADDUP", next = "PADDDOWN", left = "PADDLEFT", right = "PADDRIGHT",
+	insert = "PADRSHOULDER", channel = "PADLSHOULDER", prev = "PADDUP", next = "PADDDOWN", left = "PADDLEFT", right = "PADDRIGHT",
 }
 K.DEFAULTS = { enabled = true, open = "controller", layout = "ring", scale = 1, suggestions = true }
 

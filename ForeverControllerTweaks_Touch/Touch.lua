@@ -388,7 +388,7 @@ local function resolve(side, i, layer, entry, writable)
 		local target = ns.Face.ActionButton(tostring(entry.id):match("^face:(%a+)$"))
 		return nil, target and ns.Face.ClickBoth(target:GetName())
 	end
-	-- A hold action (Look behind, Peek map): a tap is its toggle.
+	-- A hold action (Look behind): a tap is its toggle.
 	if kind == "hold" then return nil, Actions.TextFor(entry.id) end
 end
 

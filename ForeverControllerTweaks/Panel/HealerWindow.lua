@@ -1,10 +1,10 @@
 -- Forever Controller Tweaks "Healer mode" window: opened from More's Healer mode row on a Bindings cell or a touch button,
 -- over the tab it came from (shown in its place, as Forever swaps its own panels; B goes back to that tab, its row
 -- focused again). The button's spell as the round portrait, its name and the button's under the title, then the Tweaks
--- tab's inset, section headers and rows: This button (the Healer mode switch, Let go in the middle) and All Healer mode
--- buttons (the aimed name under the ring, Rings.SetHealerNames). Opening and closing change nothing; the button's rows
--- write through the caller's setters (Face.SetHealer / SetHealerMiddle, or Touch.SetHealer), out of combat only, as the
--- More toggle did. A touch button has no middle row: its ring is tapped.
+-- tab's inset, section headers and rows: This button (the Healer mode switch, Middle, After a cast) and
+-- All Healer mode buttons (the aimed name under the ring, Rings.SetHealerNames). Opening and closing change nothing; the button's rows
+-- write through the caller's setters (Face.SetHealer / SetHealerMiddle / SetHealerStay, or Touch.SetHealer), out of
+-- combat only, as the More toggle did. A touch button has no middle or After a cast row: its ring is tapped.
 local _, ns = ...
 local UI = ns.UI
 local L = UI.L
@@ -20,7 +20,7 @@ local MIDDLES = { "cancel", "last", "self" }
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local window, inset, spellName, buttonName, headers, rows
--- spec: { owner, region, title, entry = fn(), setHealer = fn(on), setMiddle = fn(middle) or nil }.
+-- spec: { owner, region, title, entry = fn(), setHealer = fn(on), setMiddle = fn(middle) or nil, setStay = fn(stay) or nil }.
 local spec
 
 local function report(ok, err)
@@ -54,6 +54,17 @@ local function pickMiddle(index)
 	local entry = spec.entry()
 	if not (entry and entry.healer) then return end
 	report(spec.setMiddle(MIDDLES[index]))
+end
+
+local function stayChoices()
+	local entry = spec.entry()
+	return { L.HEALER_STAY_NAMES.close, L.HEALER_STAY_NAMES.stay }, entry and entry.healerStay and 2 or 1
+end
+
+local function pickStay(index)
+	local entry = spec.entry()
+	if not (entry and entry.healer) then return end
+	report(spec.setStay(index == 2))
 end
 
 -- A Tweaks tab row: its label at the left, its control ending CONTROL_END in.
@@ -124,6 +135,18 @@ local function refresh()
 		local lines = { L.HEALER_MIDDLE_TIP, on and L.CHOICE_TIP or L.HEALER_MIDDLE_GREY }
 		nodes[2] = UI.Node(window, middle, function() if on then middle.control:Open() end end, { cursorX = 0, choice = on or nil, onFocus = rowFocus(middle), tip = { title = L.HEALER_MIDDLE, lines = lines, side = "right" } })
 	end
+	local stay = rows.stay
+	stay:SetShown(spec.setStay ~= nil)
+	if spec.setStay then
+		thisRows[#thisRows + 1] = stay
+		local labels, current = stayChoices()
+		stay.control:Set(labels[current])
+		stay.control:SetAlpha(on and 1 or 0.5)
+		stay.control:EnableMouse(on)
+		stay.label:SetFontObject(on and "GameFontNormal" or "GameFontDisable")
+		local lines = { L.HEALER_STAY_TIP, on and L.CHOICE_TIP or L.HEALER_MIDDLE_GREY }
+		nodes[#nodes + 1] = UI.Node(window, stay, function() if on then stay.control:Open() end end, { cursorX = 0, choice = on or nil, onFocus = rowFocus(stay), tip = { title = L.HEALER_STAY, lines = lines, side = "right" } })
+	end
 	rows.names.control:Set(ns.Rings.HealerNames())
 	nodes[#nodes + 1] = UI.Node(window, rows.names, toggleNames, { cursorX = 0, onFocus = rowFocus(rows.names), tip = { title = L.HEALER_NAMES, lines = { L.HEALER_NAMES_TIP }, side = "right" } })
 	place({ { headers.this, thisRows }, { headers.all, { rows.names } } })
@@ -154,6 +177,7 @@ local function build()
 	rows = {
 		healer = newRow(L.HEALER_SWITCH, function(row) return UI.Checkbox(row, toggleHealer) end),
 		middle = newRow(L.HEALER_MIDDLE, function(row) return UI.Dropdown(row, CHOICE_W, { options = middleChoices, pick = pickMiddle }) end),
+		stay = newRow(L.HEALER_STAY, function(row) return UI.Dropdown(row, CHOICE_W, { options = stayChoices, pick = pickStay }) end),
 		names = newRow(L.HEALER_NAMES, function(row) return UI.Checkbox(row, toggleNames) end),
 	}
 	rows.healer:SetScript("OnClick", toggleHealer)

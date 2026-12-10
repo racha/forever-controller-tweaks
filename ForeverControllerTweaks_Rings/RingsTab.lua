@@ -15,7 +15,7 @@ local STRINGS = {
 	RINGS_LIST = "Your rings", RINGS_COUNT = "Rings %d / %d", RINGS_NEW = "New ring", RINGS_NEW_TIP = "A new ring with 8 empty slots.",
 	RINGS_NONE = "No rings yet. Make one with New ring.", RINGS_EDIT = "Edit slots",
 	RINGS_RENAME = "Rename", RINGS_RENAME_TITLE = "Rename ring", RINGS_RENAME_HINT = "Enter or the keyboard's Send saves, Escape or Close cancels.",
-	RINGS_ICON = "Icon", RINGS_ICON_TITLE = "Ring icon", RINGS_ICON_AUTO = "First slot's icon", RINGS_ICON_SLOT = "From this ring's slots", RINGS_ICON_TIP = "The icon in the ring's hub and on the buttons that open it.",
+	RINGS_ICON_TITLE = "Ring icon", RINGS_ICON_AUTO = "First slot's icon", RINGS_ICON_SLOT = "From this ring's slots", RINGS_ICON_TIP = "The icon in the ring's hub and on the buttons that open it.",
 	RINGS_DELETE = "Delete", RINGS_DELETE_TEXT = "Delete the ring \"%s\"?", RINGS_DELETE_SUB = "It is on %d of this character's button(s): they will be cleared.",
 	RINGS_DELETE_TIP = "Deletes the ring and clears every button that opens it.",
 	RINGS_SLOTS = "Slots", RINGS_SLOTS_TIP = "Press A, then D-pad left and right: %d to %d slots. Slots past the count are kept for later.",
@@ -25,6 +25,8 @@ local STRINGS = {
 	RINGS_SHOW_TIP = "Toggle: a press opens the ring until you use a slot, press the button again or B. Hold: the ring shows while you hold the button; let go to use the slot you aim at.",
 	RINGS_STAY = "After a pick", RINGS_STAY_NAMES = { close = "Close", stay = "Stay open" },
 	RINGS_STAY_TIP = "Toggle rings. Close: using a slot closes the ring. Stay open: it stays up, aimed back at the middle, until B, its button again or a click outside.",
+	RINGS_CAST = "Cast on", RINGS_CAST_NAMES = { stick = "Stick release", button = "Button release" },
+	RINGS_CAST_TIP = "Stick release: aim at a slot and let the stick go to use it. Button release: the stick only aims; letting go of the button (Cross on a Toggle ring) uses the slot you aimed at last.",
 	RINGS_STYLE = "Style", RINGS_STYLE_NAMES = { full = "Full", compact = "Compact" },
 	RINGS_STYLE_TIP = "Full: the radial wheel, with names. Compact: like the game's radial flyout, the aura and stance picker.",
 	RINGS_MIDDLE = "Middle", RINGS_MIDDLE_NAMES = { cancel = "Cancel", last = "Use last" },
@@ -43,15 +45,14 @@ local LEFT_X, TOP_Y, LEFT_W, RIGHT_X, RIGHT_W, BOX_H, PILL_W = 24, 84, 300, 344,
 local ROW_W, ROW_H, ROW_PITCH, LIST_Y = 268, 28, 30, TOP_Y + 58
 -- The preview area: the in-game wheel scaled to fit it (the compact flyout, GEO.FLY, at its in-game size).
 local PREVIEW_Y, PREVIEW = TOP_Y + 58, 224
--- Up to six setting rows and the buttons under the preview, inside the box (it ends at TOP_Y + BOX_H = 610). After a
--- pick shows only on a Toggle ring: the rows under it move up into its place otherwise.
+-- Up to seven setting rows under the preview, inside the box (it ends at TOP_Y + BOX_H = 610); Rename, Icon and Delete
+-- are in Triangle's menu. After a pick shows only on a Toggle ring: the rows under it move up into its place otherwise.
 local STEP_Y, ROW_STEP = PREVIEW_Y + PREVIEW + 14, 32
 -- A setting row's control starts CONTROL_X in: the Slots slider SLIDER_W wide, the other rows' dropdown values STICK_W.
 local STICK_Y, SETTING_W, CONTROL_X, SLIDER_W, STICK_W = STEP_Y + ROW_STEP, 360, 120, 180, 140
 local SHOW_Y = STICK_Y + ROW_STEP
-local BUTTONS_Y, BUTTON_W = SHOW_Y + 4 * ROW_STEP + 4, 140
 
-local window, markerRow, countText, rows, newRow, ringPill, preview, wheel, slotButtons, emptyText, stepRow, stickRow, showRow, stayRow, middleRow, styleRow, buttons, renameBox
+local window, markerRow, countText, rows, newRow, ringPill, preview, wheel, slotButtons, emptyText, stepRow, stickRow, showRow, stayRow, castRow, middleRow, styleRow, renameBox
 local selected, focusedSlot
 
 local function report(ok, err)
@@ -110,6 +111,18 @@ local stayChoice = {
 	pick = function(index)
 		local ring = Rings.Get(selected)
 		if ring and editable() then report(Rings.SetStay(ring.id, index == 2)) end
+	end,
+}
+-- Cast on: ring.cast "button" is Button release, nil Stick release.
+local castChoice = {
+	options = function()
+		local ring = Rings.Get(selected)
+		if not (ring and editable()) then return {} end
+		return { L.RINGS_CAST_NAMES.stick, L.RINGS_CAST_NAMES.button }, ring.cast == "button" and 2 or 1
+	end,
+	pick = function(index)
+		local ring = Rings.Get(selected)
+		if ring and editable() then report(Rings.SetCast(ring.id, index == 2 and "button" or nil)) end
 	end,
 }
 
@@ -222,7 +235,7 @@ function Grid.Close()
 	grid:Hide()
 	grid.catcher:Hide()
 	window.modal = nil
-	window.focus = { region = buttons.icon }
+	for _, row in ipairs(rows) do if row.id == selected then window.focus = { region = row } end end
 	if window:IsShown() then window:Refresh() end
 end
 
@@ -468,18 +481,18 @@ local function drawRing()
 	showRow:SetShown(ring ~= nil)
 	local toggle = ring and ring.show == "toggle"
 	stayRow:SetShown(not not toggle)
-	-- Under Show: After a pick on a Toggle ring only, then Middle and Style.
+	-- Under Show: After a pick on a Toggle ring only, then Cast on, Middle and Style.
 	local y = SHOW_Y
-	for _, row in ipairs({ stayRow, middleRow, styleRow }) do
+	for _, row in ipairs({ stayRow, castRow, middleRow, styleRow }) do
 		if row ~= stayRow or toggle then
 			y = y + ROW_STEP
 			row:ClearAllPoints()
 			UI.At(row, window, RIGHT_X + (RIGHT_W - SETTING_W) / 2, y)
 		end
 	end
+	castRow:SetShown(ring ~= nil)
 	middleRow:SetShown(ring ~= nil)
 	styleRow:SetShown(ring ~= nil)
-	for _, button in pairs(buttons) do button:SetEnabled(ring ~= nil) end
 	for _, row in ipairs(rows) do
 		local lit = row.id ~= nil and row.id == selected
 		row.lit:SetShown(lit)
@@ -493,6 +506,7 @@ local function drawRing()
 	stickRow.control:Set(L.RINGS_STICK_NAMES[ring.stick])
 	showRow.control:Set(L.RINGS_SHOW_NAMES[ring.show])
 	stayRow.control:Set(L.RINGS_STAY_NAMES[ring.stay and "stay" or "close"])
+	castRow.control:Set(L.RINGS_CAST_NAMES[ring.cast == "button" and "button" or "stick"])
 	middleRow.control:Set(L.RINGS_MIDDLE_NAMES[ring.middle])
 	styleRow.control:Set(L.RINGS_STYLE_NAMES[ring.style])
 	local n, compact = ring.count, ring.style == "compact"
@@ -598,6 +612,10 @@ local function refresh()
 			tip = { title = L.RINGS_STAY, lines = { L.RINGS_STAY_TIP }, side = "right" },
 		})
 	end
+	nodes[#nodes + 1] = UI.Node(window, castRow, function() castRow.control:Open() end, {
+		cursorX = 0, choice = true, onFocus = function(on) castRow.wash:SetShown(on) castRow.control:SetFocused(on) end,
+		tip = { title = L.RINGS_CAST, lines = { L.RINGS_CAST_TIP }, side = "right" },
+	})
 	nodes[#nodes + 1] = UI.Node(window, middleRow, function() middleRow.control:Open() end, {
 		cursorX = 0, choice = true, onFocus = function(on) middleRow.wash:SetShown(on) middleRow.control:SetFocused(on) end,
 		tip = { title = L.RINGS_MIDDLE, lines = { L.RINGS_MIDDLE_TIP }, side = "right" },
@@ -606,9 +624,6 @@ local function refresh()
 		cursorX = 0, choice = true, onFocus = function(on) styleRow.wash:SetShown(on) styleRow.control:SetFocused(on) end,
 		tip = { title = L.RINGS_STYLE, lines = { L.RINGS_STYLE_TIP }, side = "right" },
 	})
-	nodes[#nodes + 1] = UI.Node(window, buttons.rename, rename, { cursorX = 0 })
-	nodes[#nodes + 1] = UI.Node(window, buttons.icon, pickIcon, { cursorX = 0, tip = { title = L.RINGS_ICON_TITLE, lines = { L.RINGS_ICON_TIP }, side = "right" } })
-	nodes[#nodes + 1] = UI.Node(window, buttons.delete, delete, { cursorX = 0, tip = { title = L.RINGS_DELETE, lines = { L.RINGS_DELETE_TIP }, side = "right" } })
 	window:SetNodes(nodes)
 	if not UI.DialogShown() then window:SetPrompts(prompts(window.focus and window.focus.region)) end
 end
@@ -709,21 +724,15 @@ local function build()
 	stayRow = settingRow(SHOW_Y, L.RINGS_STAY)
 	stayRow.control = UI.Dropdown(stayRow, STICK_W, stayChoice)
 	stayRow.control:SetPoint("LEFT", stayRow, "LEFT", CONTROL_X, 0)
+	castRow = settingRow(SHOW_Y, L.RINGS_CAST)
+	castRow.control = UI.Dropdown(castRow, STICK_W, castChoice)
+	castRow.control:SetPoint("LEFT", castRow, "LEFT", CONTROL_X, 0)
 	middleRow = settingRow(SHOW_Y, L.RINGS_MIDDLE)
 	middleRow.control = UI.Dropdown(middleRow, STICK_W, middleChoice)
 	middleRow.control:SetPoint("LEFT", middleRow, "LEFT", CONTROL_X, 0)
 	styleRow = settingRow(SHOW_Y, L.RINGS_STYLE)
 	styleRow.control = UI.Dropdown(styleRow, STICK_W, styleChoice)
 	styleRow.control:SetPoint("LEFT", styleRow, "LEFT", CONTROL_X, 0)
-	buttons = {}
-	for i, spec in ipairs({ { "rename", L.RINGS_RENAME, rename }, { "icon", L.RINGS_ICON, pickIcon }, { "delete", L.RINGS_DELETE, delete } }) do
-		local button = CreateFrame("Button", nil, window, "SharedButtonSmallTemplate")
-		button:SetSize(BUTTON_W, 22)
-		UI.At(button, window, RIGHT_X + RIGHT_W / 2 + (i - 2.5) * (BUTTON_W + 12) + 6, BUTTONS_Y)
-		button:SetText(spec[2])
-		button:SetScript("OnClick", spec[3])
-		buttons[spec[1]] = button
-	end
 
 	window.OnRefresh = refresh
 	window.OnFocusChanged = function() if not UI.DialogShown() then window:SetPrompts(prompts(window.focus and window.focus.region)) end end

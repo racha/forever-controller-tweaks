@@ -9,7 +9,7 @@
 --   game's own buttons for windows, never /run). The addon only ever deletes macros it made (the registry below),
 --   and only once no character uses them.
 --   face: Jump and Interact need press and release, which a macro can't send: routed cells only (Face.Routable).
---   hold: the same for our own hold buttons (Look behind, Peek map, TweaksActions.lua): the router clicks the button
+--   hold: the same for our own hold buttons (Look behind, TweaksActions.lua): the router clicks the button
 --   down on the press and up on the release; a touch button or ring slot taps it once (a toggle, its RightButton).
 --   bind: a game key binding (Auto-run) that only a key bound to its command can run (Actions.WHOLE). A binding is
 --   the key's on every bar, so it takes the whole button: only a button without crossbar slots (Face.lua).
@@ -81,7 +81,7 @@ local GAME = {
 	{ "Targeting", "interact", "Interact", "Ability_Hunter_Pathfinding", face = "interact" },
 	{ "Targeting", "inspect", "Inspect", "INV_Misc_Spyglass_02", face = "inspect" },
 	{ "Targeting", "ping", "Ping", "Ability_Hunter_Pathfinding", text = "/ping", short = "Ping" },
-	{ "Targeting", "marknext", "Mark next (skull, cross, square...)", "INV_Misc_Gem_Variety_01", button = "ForeverControllerTweaksMarkNext", short = "MarkNext" },
+	{ "Targeting", "marknext", "Mark next (skull, cross, square... clear)", "INV_Misc_Gem_Variety_01", button = "ForeverControllerTweaksMarkNext", short = "MarkNext" },
 
 	{ "Combat", "startattack", "Start attack", "Ability_SteelMelee", text = "/startattack", short = "Attack" },
 	{ "Combat", "stopattack", "Stop attack", "Spell_ChargeNegative", text = "/stopattack", short = "StopAttack" },
@@ -107,7 +107,6 @@ local GAME = {
 	{ "Windows", "talents", "Talents", "Ability_Marksmanship", button = "TalentMicroButton", short = "Talents" },
 	{ "Windows", "professions", "Professions", "Trade_Engineering", button = "ProfessionMicroButton", short = "Professions" },
 	{ "Windows", "questlog", "Map & Quest Log", "INV_Misc_Map_01", button = "QuestLogMicroButton", short = "QuestLog" },
-	{ "Windows", "peekmap", "Peek map (hold)", "INV_Misc_Map02", hold = "ForeverControllerTweaksPeekMap" },
 	{ "Windows", "groupfinder", "Group finder", "INV_Misc_GroupNeedMore", button = "LFDMicroButton", short = "GroupFinder" },
 	{ "Windows", "collections", "Collections", "Ability_Mount_RidingHorse", button = "CollectionsMicroButton", short = "Collections" },
 	{ "Windows", "guild", "Guild & Communities", "INV_Shirt_GuildTabard_01", button = "GuildMicroButton", short = "Guild" },
@@ -147,7 +146,7 @@ Actions.WHOLE = {}
 for _, spec in ipairs(GAME) do
 	if spec.bind then Actions.WHOLE["bind:" .. spec[2]] = { command = spec.bind, atlas = spec.atlas } end
 end
-Actions.WHOLE_NOTE = "Takes the whole button: only on paddles, stick presses and the touchpad."
+Actions.WHOLE_NOTE = "Takes the whole button: only on paddles and stick presses."
 local CLICK = { up = "/click %s", down = "/click %s LeftButton 1", both = ns.Face.CLICK_BOTH }
 
 -- Shared with Face.lua and Touch.lua, which read them at run time (Face.lua loads first). Kinds an action slot can

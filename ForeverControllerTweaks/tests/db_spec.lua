@@ -93,7 +93,8 @@ local stores = new({
 			highest = { [145] = { name = "Fireball", id = "spell:133" }, [146] = "x" },
 			shadow = "broken",
 			placed = { [150] = { holds = "spell:133" }, [151] = "x" },
-			cells = { ["054c/0ce6"] = { FT = { T = { id = "spell:133" }, B = 5 }, FR = true, P1 = { R = { id = "face:jump" }, L = "x" }, P3 = 4 } },
+			cells = { ["054c/0ce6"] = { FT = { T = { id = "spell:133" }, B = 5 }, FR = true, P1 = { R = { id = "face:jump" }, L = "x" }, P3 = 4, TP = { T = { id = "spell:20549" } }, P2 = { L = { id = "hold:peekmap" }, R = { id = "hold:lookbehind" } }, DD = { R = { { id = "hold:peekmap" }, { id = "spell:1" } } } } },
+			touchBars = { ["054c/0ce6"] = { left = { [1] = { T = { id = "hold:peekmap" }, L = { id = "spell:1" } } } } },
 			legacyFaceDone = "yes",
 			routedUnderDone = true,
 			macroPrefixDone = 1,
@@ -111,6 +112,12 @@ assert(ann.macros["FCT:Sit"] and ann.macros["FCT:Bad"] == nil and ann.highest[14
 assert(ann.cells["054c/0ce6"].FT.T.id == "spell:133" and ann.cells["054c/0ce6"].FT.B == nil and ann.cells["054c/0ce6"].FR == nil)
 -- Back paddle cells sit next to the face cells and are repaired the same way.
 assert(ann.cells["054c/0ce6"].P1.R.id == "face:jump" and ann.cells["054c/0ce6"].P1.L == nil and ann.cells["054c/0ce6"].P3 == nil)
+-- Touchpad cells (1.5.7-beta.3 only) are dropped: the game doesn't let addons bind the touchpad click.
+assert(ann.cells["054c/0ce6"].TP == nil, "touchpad cells dropped on load")
+-- Peek map (until 1.5.7-beta.3) loads empty, page-less and per page; the cells around it stay.
+local P2, DD = ann.cells["054c/0ce6"].P2, ann.cells["054c/0ce6"].DD
+assert(P2.L == nil and P2.R.id == "hold:lookbehind" and DD.R[1] == nil and DD.R[2].id == "spell:1", "Peek map cells load empty")
+assert(ann.touchBars["054c/0ce6"].left[1].T == nil and ann.touchBars["054c/0ce6"].left[1].L.id == "spell:1", "Peek map touch buttons load empty")
 assert(ann.legacyFaceDone == nil and ann.routedUnderDone == true and ann.macroPrefixDone == nil and sdb.chars["Bob-Realm"] == nil and sdb.chars[7] == nil)
 -- Bindings of a pad with no devices entry: still a profile of the character's (lossless), and it plays on it.
 assert(ann.profiles["054c/0ce6"] and ann.profile == "054c/0ce6" and ann.cells["054c/0ce6"].FT.T.id == "spell:133", "cells keep their key")

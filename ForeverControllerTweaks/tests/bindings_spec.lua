@@ -176,32 +176,15 @@ b:Refresh()
 check(not rowOf("L3").cells[1].native and not rowOf("L3").cells[1].icon.shown, "nothing bound natively: empty")
 C_Texture.GetAtlasInfo = getAtlas
 
--- The Touchpad row (the click's right half, PAD6): PlayStation pads only, a cell row like L3/R3 with nothing native;
--- its line and lit glyph are the drawing's touchpad (SEL).
-check(rowOf("TP") == nil, "Xbox pad: no Touchpad row")
+-- No Touchpad row, a DualSense's included: the game doesn't let addons bind the touchpad click.
 local realCurrent = ns.Device.Current
-local sense = { key = "054c/0ce6", vendorID = 0x054c, productID = 0x0ce6, family = "playstation", raw = {}, confirmed = true }
-ns.Device.Current = function() return sense end
+ns.Device.Current = function() return { key = "054c/0ce6", vendorID = 0x054c, productID = 0x0ce6, family = "playstation", raw = {}, confirmed = true } end
 ns.Fire("FCT_LAYOUT_CHANGED", "device")
 b:Refresh()
-local tp = rowOf("TP")
-check(tp and tp.kind == "slot" and #tp.cells == 4 and tp.cells[1].slot == nil and tp.glyph.code == "TP", "DualSense: a Touchpad action row, no storage slots")
-check(tp.glyph.atlas == "gamepad-ps-PADBACK-normal", "the game's touchpad glyph (PAD6 has none): " .. tostring(tp.glyph.atlas))
-check(not tp.cells[1].native and not tp.cells[1].icon.shown and tp.name.text == "Not bound" and tp.sub.text == "Touchpad right · TOP bar", "Touchpad names: " .. tostring(tp.name.text) .. " / " .. tostring(tp.sub.text))
-local _, right = UI.Bindings.Columns()
-local at = {}
-for i, code in ipairs(right) do at[code] = i end
-check(at.TP and at.TP < at.FT and at.TP > at.R1 and not at.SEL, "right column: under the shoulders, over the face buttons")
-tip = nodeOf(tp.cells[1]).tip()
-check(tip.lines[2]:find("right half", 1, true) and tip.lines[#tip.lines]:find("left half", 1, true), "the touchpad tooltip: right half ours, left half the game's")
-assert(ns.Face.SetCellEntry("TP", "L", { id = "face:jump", name = "Jump", icon = 7 }, 1))
-b:Refresh()
-check(rowOf("TP").cells[2].entry and rowOf("TP").cells[2].entry.id == "face:jump", "a Touchpad cell holds its entry")
-assert(ns.Face.SetCellEntry("TP", "L", nil))
+check(rowOf("TP") == nil, "DualSense: no Touchpad row")
 ns.Device.Current = realCurrent
 ns.Fire("FCT_LAYOUT_CHANGED", "device")
 b:Refresh()
-check(rowOf("TP") == nil, "back on the Xbox pad: hidden again")
 
 -- A ring button's More: under the Healer mode row (greyed: a ring), the ring's own Middle, the Rings tab's setting
 -- shared by every button that opens it, stepped through Rings.SetMiddle. Not on a non-ring cell; none without Rings.

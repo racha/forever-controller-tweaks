@@ -14,6 +14,7 @@ K.View = V
 
 local T = {
 	SHIFT = "Shift", SYMBOLS = "Symbols", CHOOSE = "Choose", INSERT = "Insert", CORRECTION = "Correction",
+	RING = "Channel", CANCEL = "Cancel", SWITCH = "Switch", CURRENT = "Now",
 	SECURE = "This command needs Enter on a real keyboard.", SLASH = "Only channel switches (/s, /p, /g, /w ...): other commands need a real keyboard.",
 	WHISPER_FIRST = "Start a whisper on an empty line: /w, then the name.", CHANNEL = "Channel: %s",
 	NO_CHANNEL = "This chat channel can't be sent from the keyboard: switch with /s, /p, /g or /w.", LONG = "Too long for one chat line.",
@@ -44,7 +45,7 @@ local charset, set, keyFocus, armed, shiftHeld, symbolsHeld = "lower", nil, nil,
 -- context: the Keyboard/Context.lua snapshot they were ranked in.
 local WORDS = { kind = "words" }
 local suggestions, head, context, rowFocus, correction, searchJob, searchKey, searchRev = {}, WORDS, nil, nil, nil, nil, nil, nil
-local refreshSuggestions
+local refreshSuggestions, drawChannels
 -- typedAt: when the keyboard last changed the box's text or pressed its Enter; told: boxes whose refusal was said;
 -- sent: the box a message was just sent from (or a chat box closed), kept closed until it loses the focus; tipRow:
 -- the row with the tooltip; scroll: the rows above the first one shown; passing: a press went on to the game (passBack).
@@ -57,6 +58,8 @@ local mirror, mode = false, "right"
 -- learned and cleared only once the button ran it.
 local draft, draftAt, lineChannel, drafts = "", 0, nil, setmetatable({}, { __mode = "k" })
 local sender, loaded, clicked, pending = nil, nil, false, nil
+-- ring: the channel list L1 opened in a chat box, in the tab: { choices (K.ChannelChoices), focus, scroll }.
+local ring
 
 -- The saved settings, repaired (K.Settings) once per table: on FCT_READY, and again only if the table is replaced.
 local repaired
@@ -338,7 +341,7 @@ local function build()
 	frame:SetScript("OnHide", function()
 		leader:Hide()
 		footer:Hide()
-		set, keyFocus, repeatAction, shiftHeld, symbolsHeld = nil, nil, nil, false, false
+		set, keyFocus, repeatAction, shiftHeld, symbolsHeld, ring = nil, nil, nil, false, false, nil
 	end)
 	frame:SetScript("OnGamePadButtonDown", function(_, key) V.Press(key) end)
 	frame:SetScript("OnGamePadButtonUp", function(_, key) V.Release(key) end)
@@ -445,6 +448,47 @@ end
 -- A chat line is only in the tab's field, so a chat box shows the tab (its field alone with suggestions off).
 local function tabShown() return settings.suggestions or box ~= nil and chat() end
 
+-- The channel the line goes to now: its row in the channel list says so.
+local function sameChannel(a, b)
+	if a.kind ~= b.kind then return false end
+	if a.kind == "WHISPER" then return tostring(a.target):lower() == tostring(b.target):lower() end
+	return a.kind ~= "CHANNEL" or a.id == b.id
+end
+
+-- A channel's own chat colour (ChatTypeInfo, as the chat frame prints it), white when the client has none.
+local function chatColor(channel)
+	local info = ChatTypeInfo and ChatTypeInfo[channel.kind == "CHANNEL" and "CHANNEL" .. channel.id or channel.kind]
+	if not (info and info.r) then return WHITE end
+	return { info.r, info.g, info.b }
+end
+
+-- The channel list in the tab's rows: each in its chat colour (grey when combat keeps it), the focused one on the
+-- row highlight, the line's channel tagged.
+function drawChannels(inner)
+	local choices, now = ring.choices, channelNow()
+	local count = #choices
+	inner.empty:SetText("")
+	if ring.focus then ring.scroll = math.max(math.min(ring.scroll, ring.focus - 1), ring.focus - ROWS) end
+	ring.scroll = math.max(0, math.min(ring.scroll, count - ROWS))
+	for i, row in ipairs(inner.rows) do
+		local choice = choices[i + ring.scroll]
+		row.item = nil
+		row:SetShown(choice ~= nil)
+		if choice then
+			local current = sameChannel(choice.channel, now)
+			row.hl:SetShown(ring.focus == i + ring.scroll)
+			row.text:SetText(choice.label)
+			row.text:SetTextColor(unpack(choice.off and GREY or chatColor(choice.channel)))
+			row.tag:SetFontObject(current and "GameFontNormalSmall" or "GameFontDisableSmall")
+			row.tag:SetText(current and T.CURRENT or "")
+		end
+	end
+	inner.up:SetShown(ring.scroll > 0)
+	inner.down:SetShown(ring.scroll + ROWS < count)
+	for _, hint in ipairs(inner.hints) do hint:Hide() end
+	V.Tip()
+end
+
 local function drawTab()
 	local tab, inner = frame.tab, frame.tab.inner
 	local shown, full = tabShown(), settings.suggestions
@@ -470,7 +514,8 @@ local function drawTab()
 	inner.ghost:SetText(ghost and K.InsertText(ghost) or "")
 	local status = GetTime() < statusUntil
 	inner.head:SetFontObject(status and "GameFontRedSmall" or "GameFontNormal")
-	inner.head:SetText(status and statusText or full and string.format(T.HEAD[head.kind], head.place) or "")
+	inner.head:SetText(status and statusText or ring and T.RING or full and string.format(T.HEAD[head.kind], head.place) or "")
+	if ring then return drawChannels(inner) end
 
 	local count = #suggestions
 	inner.empty:SetText(full and count == 0 and T.EMPTY[head.kind] or "")
@@ -525,10 +570,18 @@ function V.Tip(hovered)
 end
 
 local FOOT = { { "space", T.SPACE }, { "send", T.SEND }, { "erase", T.ERASE }, { "close", T.CLOSE }, { "shift", T.SHIFT }, { "symbols", T.SYMBOLS }, { "left", T.CURSOR, "right" } }
+local FOOT_CHAT = { { "channel", T.RING } }
+for _, spec in ipairs(FOOT) do FOOT_CHAT[#FOOT_CHAT + 1] = spec end
+-- While the channel list is open: the D-pad chooses, L1 switches, Circle cancels.
+local FOOT_RING = { { "prev", T.CHOOSE, "next" }, { "channel", T.SWITCH }, { "send", T.CANCEL } }
+local footLeft
 
 local function drawFooter(left)
-	local x = 10
-	for i, spec in ipairs(FOOT) do
+	footLeft = left or footLeft
+	if not footLeft then return end
+	local x, specs = 10, ring and FOOT_RING or box and chat() and FOOT_CHAT or FOOT
+	for _, item in ipairs(footer.items) do item:Hide() end
+	for i, spec in ipairs(specs) do
 		local item = footer.items[i]
 		if not item then
 			item = CreateFrame("Frame", nil, footer)
@@ -540,6 +593,7 @@ local function drawFooter(left)
 			item.label = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightMedium")
 			footer.items[i] = item
 		end
+		item:Show()
 		item.glyph:SetCode(K.BUTTONS[spec[1]])
 		item.glyph2:SetShown(spec[3] ~= nil)
 		if spec[3] then item.glyph2:SetCode(K.BUTTONS[spec[3]]) end
@@ -554,7 +608,7 @@ local function drawFooter(left)
 	end
 	footer:SetWidth(x - 14 + 10)
 	footer:ClearAllPoints()
-	footer:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, 8)
+	footer:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", footLeft, 8)
 end
 
 -- The leader runs to the edit box itself (not the chat frame): the point of its edge nearest the disc.
@@ -857,6 +911,43 @@ local function up(key)
 	return ok and not down
 end
 
+-- The channel list (L1 in a chat box), in the tab: the focus starts on the line's channel, else the first that can be
+-- picked. While it is open only the D-pad, L1 (switch) and Circle (cancel) count.
+local function showRing(on)
+	ring = nil
+	if on then
+		local choices, now = K.ChannelChoices(snapshot(), InCombatLockdown()), channelNow()
+		ring = { choices = choices, scroll = 0 }
+		for i = 1, #choices do if not choices[i].off and (not ring.focus or sameChannel(choices[i].channel, now)) then ring.focus = i end end
+		set, keyFocus, repeatAction = nil, nil, nil
+	end
+	drawFooter()
+	V.Draw()
+end
+
+-- Up / down to the next channel that can be picked, round the ends.
+local function stepRing(step)
+	local n, at2 = #ring.choices, ring.focus
+	if not at2 then return end
+	for _ = 1, n do
+		at2 = (at2 - 1 + step) % n + 1
+		if not ring.choices[at2].off then break end
+	end
+	ring.focus = at2
+	drawTab()
+end
+
+-- L1 again: the focused channel goes in front of the line the way a switch row's does (K.Suggest.Apply), so the line
+-- takes it as its channel (setDraft) and sends, keeps and combat-checks it as any typed switch.
+local function pickRing()
+	local choice = ring.focus and ring.choices[ring.focus]
+	showRing(false)
+	if not choice then return end
+	setText(K.Suggest.Apply({ mode = "switch", command = K.SwitchCommand(choice.channel) }, boxText()))
+	sound(SOUNDKIT.GAMEPAD_RADIAL_MENU_HIGHLIGHT)
+	V.Draw()
+end
+
 -- While our controller config is applied a shoulder or trigger sends its role's key; the keyboard goes by the
 -- physical button, so L2 and R2 are Shift and Symbols with any layout. A held modifier keeps the key it went down
 -- with (shiftHeld = key): that key's up lets it go even if the remap changed in between.
@@ -864,12 +955,20 @@ function V.Press(key)
 	if not box then return end
 	local pad = ns.Layout.PhysicalFor(key)
 	local code = UI.CODE[pad]
+	local action = K.ActionOf(K.BUTTONS, pad)
+	if ring then
+		if action == "send" then return showRing(false) end
+		if action == "channel" then return pickRing() end
+		if action == "prev" or action == "next" then return stepRing(action == "next" and 1 or -1) end
+		return
+	end
 	if set and FACE_OF[code] then
 		typeKey(FACE_OF[code])
 		return V.Draw()
 	end
-	local action = K.ActionOf(K.BUTTONS, pad)
-	if action == "space" then
+	if action == "channel" then
+		if chat() then return showRing(true) end
+	elseif action == "space" then
 		insert(" ")
 		flash(frame.hubKeys[3])
 	elseif action == "send" then
@@ -905,6 +1004,7 @@ end
 -- Left stick: the set; right stick: highlight past 0.15, type once past 0.5, re-arm at or below it.
 function V.Stick(stick, x, y)
 	if not box then return end
+	if ring then return end
 	if stick == "Left" or stick == "Movement" then
 		local now = K.SetAt(x, y)
 		if now == set then return end
@@ -1065,7 +1165,7 @@ local function open(edit)
 	draft, lineChannel = kept[1] or "", kept[2]
 	draftAt = #draft
 	K.Context.Focus(edit)
-	shiftHeld, symbolsHeld = false, false
+	shiftHeld, symbolsHeld, ring = false, false, nil
 	charset = charsetNow()
 	V.Place()
 	if not frame:IsShown() then
@@ -1167,7 +1267,7 @@ end
 
 function V.Frame() return frame end
 function V.Box() return box end
-function V.State() return { charset = charset, set = set, key = keyFocus, row = rowFocus, scroll = scroll, head = head, suggestions = suggestions, correction = correction, mode = mode, mirror = mirror, draft = draft, at = draftAt, channel = lineChannel } end
+function V.State() return { charset = charset, set = set, key = keyFocus, row = rowFocus, scroll = scroll, head = head, suggestions = suggestions, correction = correction, mode = mode, mirror = mirror, draft = draft, at = draftAt, channel = lineChannel, ring = ring } end
 
 ns.On("PLAYER_LOGIN", V.Init)
 ns.On("ADDON_ACTION_BLOCKED", onBlocked)

@@ -156,8 +156,8 @@ Turn each tweak on in the **Tweaks** tab, try it, then turn it off again. Every 
    - an NPC with a single chat-bubble option (a teleport, an event, a story skip) is left to you;
    - Learn all at a trainer; Open all at the mailbox.
 4. **Group & social:** a guildmate's invite is accepted; the same invite while you're queued for a dungeon or battleground is left to you. A friend's summon is accepted outside an instance and left to you inside one. A duel is declined. A whisper shows its card.
-5. **Loot & gear:** fast loot, an upgrade arrow on a better piece in the bags and the loot window, Pass on an item your class can't use, and the reward card after a quest (hold Triangle to wear).
-6. **Picker actions:** put each new action on a button and use it: Cancel, the potions and grenade (in combat too), Look behind and Peek map (hold, then let go), Mark next (in combat too), Eat & drink, Quest item, Track nearest quest, Ready check, Pull countdown and Minimap zoom.
+5. **Loot & gear:** fast loot, an upgrade arrow on a better piece in the bags and the loot window, Pass on an item your class can't use, and the reward card after a quest: Triangle with the game's press-and-hold ring, then "Hold to wear". Holding Triangle fills the ring like the professions window's Create All; letting go early empties it, and a full second wears the item. 📸 the card at rest and mid-hold. Without a quest: `/fct wear` shows the card for the first gear in your bags (or your main hand); a full hold prints "Wear test: would wear [item]" and changes nothing you wear. In combat it says the card is only offered out of combat.
+6. **Picker actions:** put each new action on a button and use it: Cancel, the potions and grenade (in combat too), Look behind (hold, then let go), Mark next (in combat too), Eat & drink, Quest item, Track nearest quest, Ready check, Pull countdown and Minimap zoom.
 
 ## K. Rumble, light bar and battery
 
@@ -602,42 +602,83 @@ The on-screen keyboard in a chat box.
 ### R17. Small fixes
 
 1. **Our macro on a keyboard bar.** Drag a Controller Tweaks game action (an `FCT:` macro) onto a keyboard action bar, `/reload` twice: it's still there.
-2. **Peek map in combat.** In a fight, press the Peek map cell: the map opens; press again: it closes. Letting go does nothing in a fight. Out of combat, hold-to-peek works as before.
-3. **Undo.** Clear a cell on page 1, flip to page 2, More → Undo: the action comes back on page 1, and page 2 is unchanged. Clear a cell, switch profile: Undo isn't offered.
-4. **Potions and food.** With no Best potion or Eat & drink bound, nothing changes. Bind one and press it: it uses your best one.
+2. **Undo.** Clear a cell on page 1, flip to page 2, More → Undo: the action comes back on page 1, and page 2 is unchanged. Clear a cell, switch profile: Undo isn't offered.
+3. **Potions and food.** With no Best potion or Eat & drink bound, nothing changes. Bind one and press it: it uses your best one.
 
 ## S. 1.5.7
 
 ### S1. Built-in item actions
 
-Put **Best healing potion**, **Best bandage**, **Eat & drink**, **Quest item** and **Mark next** on a crossbar slot, a remapped face button, a ring slot and a touch button. Press each: it uses the item (Mark next marks your target), in combat too, except Eat & drink. Best bandage with a friendly target bandages them, else you.
+Put **Best healing potion**, **Best bandage**, **Eat & drink**, **Quest item** and **Mark next** on a crossbar slot, a remapped face button, a ring slot and a touch button. Press each: it uses the item (Mark next marks your target; its ninth press clears the mark, the tenth is skull again), in combat too, except Eat & drink. Best bandage with a friendly target bandages them, else you.
 
-### S2. Touchpad (DualSense or DualShock 4)
+### S2. Auto-run
 
-1. Bindings shows a **Touchpad** row; with Xbox labels it doesn't.
-2. With nothing on it, the touchpad click does what it did before.
-3. Put a spell on the Touchpad's base bar and another on L2's: the right half of the click casts each, the left half still does the game's thing.
-
-### S3. Auto-run
-
-1. Put **Auto-run** on L3, R3, the Touchpad and a paddle without a role: each toggles auto-run on every bar, in combat too. Face and D-pad cells show it greyed with the reason.
+1. Put **Auto-run** on L3, R3 and a paddle without a role: each toggles auto-run on every bar, in combat too. Face and D-pad cells show it greyed with the reason.
 2. Put another action on one bar of that button: every bar is free again.
 3. Get on a vehicle: the button does nothing there.
 
-### S4. Healer mode window
+### S3. Healer mode window
 
 1. **Triangle → Healer mode…** opens the window; D-pad, Cross, Circle and the mouse work. Opening and closing changes nothing.
 2. **Yourself:** let go in the middle: the heal lands on you, in and out of combat. **You** lights up while the stick is in the middle.
 3. In a group, the name of who you aim at shows under the ring in class colour. Untick **Show the name of who you aim at**: it's gone on every Healer mode button.
 4. Sync to a computer on 1.5.7-beta.2: the button there is in Healer mode with Cancel, and nothing errors.
 
-### S5. Stay open
+### S4. Stay open
 
 A Toggle ring set to **Stay open**: use a slot with the stick, with Cross and with a click: it fires and the ring stays, aimed at the middle. Circle, the button again and a click outside close it. A Hold ring is unchanged.
 
-### S6. `/fct buttons`
+### S5. `/fct buttons`
 
 `/fct buttons`, then press a face button, a paddle and a keyboard key: each prints a line; after 10 s it stops. In combat it refuses to start.
+
+## T. 1.5.8
+
+### T1. Healer mode: Stay open
+
+1. In the Healer mode window, set **After a cast** to **Stay open**. Grey while Healer mode is off; not in the Touch tab.
+2. In a group, press the button: the ring opens and stays. Cast on two party members in a row with the stick, then with Cross, then with a click: each casts and the ring stays, aimed at the middle.
+3. Circle, the button again and a click outside each close it.
+4. Set **Close**: holding and letting go casts as before.
+5. On a crossbar slot, set Stay open in one spec and Close in the other; swap specs: each keeps its own.
+6. Steps 2 and 3 in combat.
+
+### T2. Rings: Cast on
+
+1. In the Rings tab, a ring with **Show: Hold** and **Cast on: Stick release** (the default). Hold its button, aim at a slot, let the stick go: the slot fires and the ring closes. Again with the button on an L1 or R1 layer.
+2. Same ring, hold the button, aim, let go of the button with the stick still out: the slot fires. Let go of the button centred: the ring's Middle (Cancel or Use last).
+3. Set **Cast on: Button release**. Hold the button, aim, let the stick go: nothing fires, the slot stays lit. Aim at another slot and let go: that one is lit. Let go of the button: the lit slot fires.
+4. Set **Show: Toggle**. Stick release: press and release the button, aim, let the stick go: it fires. Button release: same, the slot stays lit; Cross fires it.
+5. Steps 1 to 4 solo and in a group, and in combat.
+6. Stick keys: out of combat, with a ring on a button, `/dump GetCVar("GamePadStickAxisButtons")` says 1. Take the ring off every button (or leave the Gamepad UI): it says your old value. Put it back while holding L1: it changes only once you let go.
+7. With the stick keys on out of combat, open the bags, the map and a vendor with the gamepad cursor: pushing either stick only moves the cursor or the camera as before.
+
+### T3. Keyboard: L1 channel list
+
+Open the on-screen keyboard in a chat box and type a word first.
+
+1. **Solo:** press L1: the tab beside the keyboard (where the quick phrases are, on whichever side it is) shows "Channel" over Say, Yell and your numbered channels by number ("1. General" …), each in its chat colour, your current channel marked Now and focused. The footer shows Choose, Switch and Cancel. D-pad down to Yell, press L1: the line goes to yell, the word stays, the tab shows suggestions again, and Send yells it. Again with a numbered channel. D-pad past the bottom goes round to the top.
+2. **In a party:** Party is listed (Raid in a raid, Instance in a dungeon finder group). Pick it and send.
+3. **In a guild:** Guild is listed. Pick it and send.
+4. **Whispers:** target another player of your faction: "Whisper <name>" is listed; an NPC, yourself or the other faction are not. Get a whisper from someone else: they're listed too, once if it's also your target. Set a focus on a third player: listed after them. Pick one and send.
+5. **Cancel:** open the list, move, press Circle: nothing changes, the keyboard stays open and the line isn't sent.
+6. **While open:** the sticks, the face buttons other than Circle, R1 and the triggers do nothing.
+7. **In combat:** Say, Yell and numbered channels are grey and the D-pad skips them; Party, Guild and whispers can be picked, and send.
+8. **Suggestions off** (Keyboard tab): the list still shows in the tab.
+9. **Not a chat box:** in the bag search, L1 does nothing.
+10. Shift, Symbols, R1 and the D-pad work as before when the list is closed. `taint.log` stays clean.
+
+### T4. Keyboard: the leveling guide addon's current step (RestedXP)
+
+With the guide window open, open the on-screen keyboard in an empty chat box, alone and then in a party (the lines go to party).
+
+1. **Accept step:** "Picking up <quest>"; in a party also "Anyone need <quest>? Grabbing it now".
+2. **Turn-in step:** "Turning in <quest>" and "Done with <quest>, turning in".
+3. **Kill or collect step:** the quest lines name the step's quest and its objective count, even when you track another quest.
+4. **Flight step:** "Flying to <place>, be there soon" and "Taking the flight path". Land: the lines follow the next step.
+5. **Hearth step:** "Hearthing to <place>, back soon" and "Hearthing, brb".
+6. **Go-to step:** "On my way to <subzone>"; in a party also "Heading out, follow me".
+7. Close the guide window, or play without the guide installed: the old quest lines for the quest you track, nothing else changes. No Lua error in either case, and `taint.log` stays clean.
 
 ## Reporting results
 

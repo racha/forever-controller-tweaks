@@ -311,19 +311,22 @@ do
 	check("a plain slim entry is its id", cells.DR.T[2] == "ring:1" and s["r:Player-0-Ann"].list[1].slots[1] == "spell:20271")
 	check("a kind the id doesn't say is kept", s["tb:Player-0-Ann:054c/0ce6"].bars.left[1].T.kind == "game" and s["t:Player-0-Ann"].bars == nil)
 	-- Yourself (Healer mode's middle) beside the specs flag: on the wire and back, as every flag.
-	local yourself = { id = "spell:2061", native = true, healer = true, healerMiddle = "self", specs = { [1] = "on" }, middles = { [1] = "self" } }
+	local yourself = { id = "spell:2061", native = true, healer = true, healerMiddle = "self", healerStay = true, specs = { [1] = "on" }, middles = { [1] = "self" }, stays = { [1] = true } }
 	local wire = Sync.Sections({ chars = { ["Player-0-Y"] = { cells = { p9 = { DL = { T = yourself } } } } } }, {})["b:Player-0-Y:p9"]
 	local sent = wire.DL.T.id and wire.DL.T or select(2, next(wire.DL.T))
-	check("Yourself goes on the wire", sent.healerMiddle == "self" and sent.specs[1] == "on" and sent.middles[1] == "self")
+	check("Yourself goes on the wire", sent.healerMiddle == "self" and sent.specs[1] == "on" and sent.middles[1] == "self" and sent.healerStay == true and sent.stays[1] == true)
 	Sync.PutAll({ ["b:Player-0-Y:p9"] = Sync.Decode(Sync.Encode(wire)) })
 	local back = db.chars["Player-0-Y"].cells.p9.DL.T
 	back = back.id and back or select(2, next(back))
-	check("Yourself comes back", back.healerMiddle == "self" and back.specs[1] == "on" and back.middles[1] == "self")
-	local stay = { id = 1, name = "Pots", count = 4, stick = "right", show = "toggle", style = "full", middle = "cancel", stay = true, slots = {} }
+	check("Yourself comes back", back.healerMiddle == "self" and back.specs[1] == "on" and back.middles[1] == "self" and back.healerStay == true and back.stays[1] == true)
+	-- A 1.5.7-beta.3 machine's touchpad cells (TP): ignored on arrival, no error.
+	Sync.PutAll({ ["b:Player-0-Y:p8"] = { TP = { T = "spell:20549" }, FT = { T = "spell:772" } } })
+	check("touchpad cells from beta.3 dropped, the rest kept", db.chars["Player-0-Y"].cells.p8.TP == nil and db.chars["Player-0-Y"].cells.p8.FT ~= nil)
+	local stay = { id = 1, name = "Pots", count = 4, stick = "right", show = "toggle", style = "full", middle = "cancel", stay = true, cast = "button", slots = {} }
 	local names = Sync.Sections({ chars = { ["Player-0-Y"] = { rings = { nextId = 2, list = { stay }, healerNames = false } } } }, {})["r:Player-0-Y"]
-	check("the aimed-name switch and After a pick go with the rings", names.healerNames == false and names.list[1].stay == true)
+	check("the aimed-name switch, After a pick and Cast on go with the rings", names.healerNames == false and names.list[1].stay == true and names.list[1].cast == "button")
 	Sync.PutAll({ ["r:Player-0-Y"] = Sync.Decode(Sync.Encode(names)) })
-	check("and come back", db.chars["Player-0-Y"].rings.healerNames == false and db.chars["Player-0-Y"].rings.list[1].stay == true)
+	check("and come back", db.chars["Player-0-Y"].rings.healerNames == false and db.chars["Player-0-Y"].rings.list[1].stay == true and db.chars["Player-0-Y"].rings.list[1].cast == "button")
 	db.chars["Player-0-Y"] = nil
 	check("no empty bindings section until it synced once", Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, {})["b:Player-0-X:054c/0ce6"] == nil and Sync.Sections({ chars = { ["Player-0-X"] = { cells = { ["054c/0ce6"] = {} } } } }, { ["b:Player-0-X:054c/0ce6"] = "{}" })["b:Player-0-X:054c/0ce6"] ~= nil)
 end
@@ -1016,8 +1019,9 @@ do
 	check("touch: no tb: section for an empty profile until it synced once", Sync.Sections({ chars = { ["Player-0-X"] = { touchBars = { p9 = { left = {} } } } } }, {})["tb:Player-0-X:p9"] == nil and Sync.Sections({ chars = { ["Player-0-X"] = { touchBars = { p9 = { left = {} } } } } }, { ["tb:Player-0-X:p9"] = "{}" })["tb:Player-0-X:p9"] ~= nil)
 	Sync.PutAll({ ["t:Player-0-Ann"] = { enabled = true, show = "always", bars = { left = { [2] = { T = "spell:20271" } } } } })
 	check("touch: a format 2 t: brings its buttons to this profile, the layout to the character", ann.touch.show == "always" and ann.touch.bars == nil and ann.touchBars[pid].left[2].T.name == "Judgement" and ann.touchBars[pid].left[1] == nil)
-	Sync.PutAll({ ["tb:Player-0-Ann:p77"] = { bars = { right = { [1] = { L = "game:bags" } } } } })
+	Sync.PutAll({ ["tb:Player-0-Ann:p77"] = { bars = { right = { [1] = { L = "game:bags", R = "hold:peekmap" } } } } })
 	check("touch: tb: goes to its profile only", ann.touchBars.p77.right[1].L.name == "Backpack" and ann.touchBars[pid].left[2] ~= nil)
+	check("touch: a synced Peek map button (until 1.5.7-beta.3) arrives empty", ann.touchBars.p77.right[1].R == nil)
 	Sync.PutAll({ ["tb:Player-0-Ann:p77"] = false })
 	check("touch: a removed tb: drops that profile's buttons", ann.touchBars.p77 == nil)
 	check("touch: kinds read as touch bars", Sync.KindList({ "tb:Player-0-Ann:p1", "r:Player-0-Ann" }) == "touch bars, rings")

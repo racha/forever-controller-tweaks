@@ -57,7 +57,8 @@ P.SITUATIONS = {
 -- {role} {player} {level} {time} ({objective} {progress} {left}: the tracked quest's first unfinished objective, its
 -- "3/8" and what is still missing) {spec} {myrole} {ilvl} {spot} {coords} (the player's specialization, known role,
 -- equipped item level, subzone or zone, map position), and from what just happened {level} {achievement} {item}
--- {buff}; a
+-- {buff}. The leveling guide's step (Context.lua READ.guide) sets need "guide:<kind>" (accept, turnin, hearth, fly,
+-- goto), {place} (where a flight or hearth goes), and its quest as {quest}; a
 -- line with a token that can't be filled is skipped. field ("chat" | "whisper") keeps a line to that kind of field.
 -- Keys: a situation id, "reply.<intent>", "short.<typed word>", or "typing": lines offered only as the continuation
 -- of what is being typed.
@@ -94,6 +95,11 @@ P.DEFAULTS = {
 		{ "Let's finish {quest} together", need = "questShared", no = "questDone" }, { "{quest}: {objective} {progress}", need = "grouped" },
 		{ "Need {left} more {objective}", need = "grouped" }, { "Anyone else need {objective}?", need = "grouped" },
 		{ "Anyone want to group for {quest}? I'm at {progress}", need = "solo", via = "lfg" },
+		{ "Picking up {quest}", need = "guide:accept" }, { "Anyone need {quest}? Grabbing it now", need = "guide:accept", no = "solo" },
+		{ "Turning in {quest}", need = "guide:turnin" }, { "Done with {quest}, turning in", need = "guide:turnin" },
+		{ "Hearthing to {place}, back soon", need = "guide:hearth" }, { "Hearthing, brb", need = "guide:hearth" },
+		{ "Flying to {place}, be there soon", need = "guide:fly" }, { "Taking the flight path", need = "guide:fly" },
+		{ "On my way to {subzone}", need = "guide:goto" }, { "Heading out, follow me", need = "guide:goto", no = "solo" },
 	},
 	quest = { "Anyone doing {quest}?", "Can anyone help with {quest}?", "Want to group for {quest}?", "Where do I go for {quest}?" },
 	whisper = { "Hey, got a minute?", "Sure, invite me", "Thanks!", "Sorry, busy right now", "Give me a minute", "Are you still looking for more?" },

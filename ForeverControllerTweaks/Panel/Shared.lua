@@ -121,10 +121,8 @@ UI.L = {
 	PADDLE_SLOT = "Back paddle · the same on every page",
 	PADDLE_SUB = "%s · %s bar",
 	STICK_SLOT = "Stick press · the same on every page",
-	TOUCHPAD_SLOT = "Touchpad click, right half · the same on every page",
-	TOUCHPAD_LEFT = "The left half stays the game's.",
 	STICK_EMPTY = "Bars left empty do nothing while %s has an action.",
-	STICK_NATIVE = { L3 = "Clear every bar and %s auto-runs again.", R3 = "Clear every bar and %s pings again.", TP = "Clear every bar and %s is the game's again." },
+	STICK_NATIVE = { L3 = "Clear every bar and %s auto-runs again.", R3 = "Clear every bar and %s pings again." },
 	STICK_NATIVE_CELL = "The game's own action for %s, the same on every bar. Put an action on any bar and %s is yours: bars left empty then do nothing.",
 	STICK_AUTORUN = "Auto-run",
 	WHOLE_ONLY = "whole button only",
@@ -150,15 +148,18 @@ UI.L = {
 	HEALER_NO_RINGS = "Healer mode needs the Rings module. Turn it on in the AddOns list.",
 	HEALER_MORE_OFF = "Healer mode: Off…",
 	HEALER_MORE_ON = "Healer mode: On…",
-	HEALER_MORE_TIP = "Opens Healer mode for this button: turn it on or off, and pick what letting go in the middle does.",
+	HEALER_MORE_TIP = "Opens Healer mode for this button: turn it on or off, pick what letting go in the middle does, and whether the ring stays open after a cast.",
 	HEALER_TITLE = "Healer mode",
 	HEALER_THIS = "This button",
 	HEALER_SWITCH = "Healer mode",
 	HEALER_SPEC_TIP = "On a crossbar button it is set for this page and this specialization.",
-	HEALER_MIDDLE = "Let go in the middle",
+	HEALER_MIDDLE = "Middle",
 	HEALER_MIDDLE_NAMES = { cancel = "Cancel", last = "Last target", self = "Yourself" },
 	HEALER_MIDDLE_TIP = "What letting go with the stick in the middle does, and A with nothing aimed.\nCancel: nothing is cast.\nLast target: the place you last healed with this button, like Party 2. It remembers the place, not the person; if that unit can't be helped now, nothing is cast.\nYourself: it casts on you.",
 	HEALER_MIDDLE_GREY = "Turn Healer mode on first.",
+	HEALER_STAY = "After a cast",
+	HEALER_STAY_NAMES = { close = "Close", stay = "Stay open" },
+	HEALER_STAY_TIP = "Close: the ring shows while you hold the button; let go to cast.\nStay open: a press opens the ring and it stays after each cast, aimed back at the middle. B, the button again or a click outside closes it.",
 	HEALER_ALL = "All Healer mode buttons",
 	HEALER_NAMES = "Show the name of who you aim at",
 	HEALER_NAMES_TIP = "Under the ring: the name of who you aim at, in their class colour, or who letting go in the middle casts on.\nFor every Healer mode button of this character.",
@@ -309,7 +310,7 @@ L.ROLES = {
 L.FAMILY = {
 	playstation = {
 		short = "DualSense", set = "PlayStation buttons (Shapes glyph set)",
-		names = { L1 = "L1", R1 = "R1", L2 = "L2", R2 = "R2", L3 = "L3", R3 = "R3", TP = "Touchpad right", SEL = "Touchpad", START = "Options", FB = "Cross", FR = "Circle", FL = "Square", FT = "Triangle", SOCIAL = "Create", SYSTEM = "PS button" },
+		names = { L1 = "L1", R1 = "R1", L2 = "L2", R2 = "R2", L3 = "L3", R3 = "R3", SEL = "Touchpad", START = "Options", FB = "Cross", FR = "Circle", FL = "Square", FT = "Triangle", SOCIAL = "Create", SYSTEM = "PS button" },
 	},
 	xbox = {
 		short = "Xbox controller", set = "Xbox buttons (Letters glyph set)",
@@ -355,7 +356,7 @@ UI.KEY = {
 	P1 = "PADPADDLE1", P2 = "PADPADDLE2", P3 = "PADPADDLE3", P4 = "PADPADDLE4",
 	DU = "PADDUP", DD = "PADDDOWN", DL = "PADDLEFT", DR = "PADDRIGHT",
 	FB = "PAD1", FR = "PAD2", FL = "PAD3", FT = "PAD4",
-	L3 = "PADLSTICK", R3 = "PADRSTICK", TP = "PAD6", SEL = "PADBACK", START = "PADFORWARD", SOCIAL = "PADSOCIAL", SYSTEM = "PADSYSTEM",
+	L3 = "PADLSTICK", R3 = "PADRSTICK", SEL = "PADBACK", START = "PADFORWARD", SOCIAL = "PADSOCIAL", SYSTEM = "PADSYSTEM",
 }
 UI.CODE = {}
 for code, key in pairs(UI.KEY) do UI.CODE[key] = code end
@@ -381,7 +382,7 @@ local OTHER_NAMES = L.BUTTON_NAMES
 -- Where each button sits on the drawing (viewBox 400x300) and the d-pad centre, per family. Face buttons sit 23 from
 -- their well's centre, so the larger face glyphs fill the 34-radius well like a real pad's cluster.
 UI.DIA = {
-	playstation = { dpad = { 126, 134 }, pos = { L2 = { 125, 38 }, R2 = { 275, 38 }, L1 = { 118, 66 }, R1 = { 282, 66 }, DU = { 126, 121 }, DD = { 126, 147 }, DL = { 113, 134 }, DR = { 139, 134 }, FT = { 274, 111 }, FB = { 274, 157 }, FL = { 251, 134 }, FR = { 297, 134 }, L3 = { 160, 194 }, R3 = { 240, 194 }, TP = { 200, 100 }, SEL = { 200, 100 }, START = { 258, 84 }, SOCIAL = { 146, 84 }, SYSTEM = { 200, 152 }, P1 = { 292, 286 }, P2 = { 108, 286 } } },
+	playstation = { dpad = { 126, 134 }, pos = { L2 = { 125, 38 }, R2 = { 275, 38 }, L1 = { 118, 66 }, R1 = { 282, 66 }, DU = { 126, 121 }, DD = { 126, 147 }, DL = { 113, 134 }, DR = { 139, 134 }, FT = { 274, 111 }, FB = { 274, 157 }, FL = { 251, 134 }, FR = { 297, 134 }, L3 = { 160, 194 }, R3 = { 240, 194 }, SEL = { 200, 100 }, START = { 258, 84 }, SOCIAL = { 146, 84 }, SYSTEM = { 200, 152 }, P1 = { 292, 286 }, P2 = { 108, 286 } } },
 	xbox = { dpad = { 166, 180 }, pos = { L2 = { 125, 40 }, R2 = { 275, 40 }, L1 = { 118, 68 }, R1 = { 282, 68 }, DU = { 166, 167 }, DD = { 166, 193 }, DL = { 153, 180 }, DR = { 179, 180 }, FT = { 276, 107 }, FB = { 276, 153 }, FL = { 253, 130 }, FR = { 299, 130 }, L3 = { 128, 130 }, R3 = { 236, 180 }, SEL = { 178, 126 }, START = { 222, 126 }, SOCIAL = { 200, 144 }, SYSTEM = { 200, 100 }, P1 = { 296, 278 }, P2 = { 104, 278 }, P3 = { 318, 256 }, P4 = { 82, 256 } } },
 	switch = { dpad = { 170, 180 }, pos = { L2 = { 127, 42 }, R2 = { 273, 42 }, L1 = { 120, 70 }, R1 = { 280, 70 }, DU = { 170, 167 }, DD = { 170, 193 }, DL = { 157, 180 }, DR = { 183, 180 }, FT = { 270, 105 }, FB = { 270, 151 }, FL = { 247, 128 }, FR = { 293, 128 }, L3 = { 132, 128 }, R3 = { 230, 180 }, SEL = { 176, 104 }, START = { 224, 104 }, SOCIAL = { 184, 132 }, SYSTEM = { 216, 132 } } },
 }
@@ -588,15 +589,13 @@ UI.glyphs = glyphs
 
 -- A detected pad's face glyphs follow the label style the player chose (the game's set is Generic for it).
 local STYLE_FACE_INDEX = { PAD1 = 1, PAD2 = 2, PAD3 = 3, PAD4 = 4 }
--- The game draws no glyph for PAD6 (the touchpad click's right half): its touchpad glyph is PADBACK's.
-local GLYPH_KEY = { PAD6 = "PADBACK" }
 
 local function glyphAtlas(key, state)
 	local style, faces = UI.LabelStyle and UI.LabelStyle(), UI.Detect and UI.Detect.STYLE_FACES
 	if style and faces and faces[style] and STYLE_FACE_INDEX[key] then return faces[style][STYLE_FACE_INDEX[key]] end
 	local util = InputIconTextureSetUtility
 	if not (util and key) then return end
-	local ok, textures = pcall(util.GetActiveInputIconButtonTextures, GLYPH_KEY[key] or key)
+	local ok, textures = pcall(util.GetActiveInputIconButtonTextures, key)
 	if not (ok and textures) then return end
 	return textures[ICON_STATE[state]] or textures[ICON_STATE.Normal]
 end
@@ -638,7 +637,78 @@ function GlyphMixin:SetDisabled(disabled)
 	self:Paint()
 end
 
-function UI.Glyph(parent, size, code)
+-- The native press-and-hold ring (InputIconTexture's hold art and HoldAnim), built on our own frame. Each piece
+-- anchors to the icon as the template anchors it to NormalTexture, so it covers the padded 76x75 atlases alike.
+local HOLD_ART = {
+	{ "HoldIndicatorBG", "BACKGROUND", 0, "indicator-BG" }, { "LoadBarBG", "BACKGROUND", 0, "loadBar-BG" },
+	{ "LoadBarGlow", "BACKGROUND", 0, "loadBar-glw-BG" }, { "LoadBar", "ARTWORK", 0, "loadBar" },
+	{ "HoldIndicator", "ARTWORK", 1, "indicator" }, { "SpinnerTip", "ARTWORK", 1, "spinnerTip" },
+}
+
+function GlyphMixin:SetHoldState(holding)
+	self.HoldIndicatorBG:SetShown(not holding)
+	self.HoldIndicator:SetShown(not holding)
+	self.LoadBarBG:SetShown(holding)
+	self.LoadBarGlow:SetShown(holding)
+	self.LoadBar:SetShown(holding and not self.holdSwipe)
+	self.SpinnerTip:SetShown(holding)
+end
+
+function GlyphMixin:BeginHold(duration)
+	self:SetHoldState(true)
+	for _, anim in ipairs(self.holdAnims) do anim:SetDuration(duration) end
+	self.HoldAnim:Play()
+	if self.holdSwipe then self.holdSwipe:SetCooldown(GetTime(), duration) end
+end
+
+function GlyphMixin:EndHold()
+	self.HoldAnim:Stop()
+	if self.holdSwipe then self.holdSwipe:Clear() end
+	self:SetHoldState(false)
+end
+
+local function addHold(glyph)
+	for _, art in ipairs(HOLD_ART) do
+		local tex = glyph:CreateTexture(nil, art[2], nil, art[3])
+		tex:SetAtlas("gamepad-press&hold-" .. art[4])
+		tex:SetPoint("TOPLEFT", glyph.icon)
+		tex:SetPoint("BOTTOMRIGHT", glyph.icon)
+		glyph[art[1]] = tex
+	end
+	glyph.LoadBar:SetRotation(math.pi)
+	local group = glyph:CreateAnimationGroup()
+	group:SetToFinalAlpha(true)
+	group:SetScript("OnFinished", function() glyph:SetHoldState(false) end)
+	local spin = group:CreateAnimation("Rotation")
+	spin:SetTarget(glyph.SpinnerTip)
+	spin:SetDegrees(-360)
+	spin:SetOrigin("CENTER", 0, 0)
+	local glow = group:CreateAnimation("Alpha")
+	glow:SetTarget(glyph.LoadBarGlow)
+	glow:SetFromAlpha(0)
+	glow:SetToAlpha(1)
+	glyph.HoldAnim, glyph.holdAnims = group, { spin, glow }
+	local ok, fill = pcall(group.CreateAnimation, group, "RadialProgress")
+	if ok and fill then
+		fill:SetTarget(glyph.LoadBar)
+		fill:SetFromPercent(0)
+		fill:SetToPercent(1)
+		glyph.holdAnims[3] = fill
+	else
+		-- ponytail: a client without RadialProgress gets a plain cooldown swipe for the fill, not the ring's own art.
+		local swipe = CreateFrame("Cooldown", nil, glyph)
+		swipe:SetPoint("TOPLEFT", glyph.icon)
+		swipe:SetPoint("BOTTOMRIGHT", glyph.icon)
+		swipe:SetReverse(true)
+		swipe:SetDrawEdge(false)
+		swipe:SetHideCountdownNumbers(true)
+		glyph.holdSwipe = swipe
+	end
+	glyph:SetHoldState(false)
+end
+
+-- opts.hold adds the press-and-hold ring and BeginHold(duration) / EndHold().
+function UI.Glyph(parent, size, code, opts)
 	local glyph = Mixin(CreateFrame("Frame", nil, parent), GlyphMixin)
 	glyphs[glyph] = true
 	glyph:SetSize(size, size)
@@ -652,6 +722,7 @@ function UI.Glyph(parent, size, code)
 	tab.text:SetPoint("CENTER")
 	glyph.tab = tab
 	glyph:SetCode(code)
+	if opts and opts.hold then addHold(glyph) end
 	return glyph
 end
 

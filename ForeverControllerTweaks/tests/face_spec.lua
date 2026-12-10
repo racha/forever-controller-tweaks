@@ -812,17 +812,17 @@ ns.SetPanelOpen(false)
 local upCatcher = ns.Face.Catcher("DU", "L")
 check(upCatcher and upCatcher.parent == actionBars.leftBar.actionButtons[2] and upCatcher.attrs.type == "macro" and upCatcher.attrs.macrotext == both(name(TOP, 8)), "catcher: left bar Up slot clicks Jump")
 check(upCatcher.attrs.action == nil and upCatcher.attrs.typerelease == nil and ns.Face.Catcher("DU", "T") == nil and ns.Face.Slot("DU", "L") == nil, "a face action: no shadow slot, no catcher on Up base")
--- A hold action (Peek map) routes like Jump: its own button clicked down on the press and up on the release; a
+-- A hold action (Look behind) routes like Jump: its own button clicked down on the press and up on the release; a
 -- catcher (a mouse click) taps it once, its toggle.
-ForeverControllerTweaksPeekMap = {}
-assert(ns.Face.SetCellEntry("DD", "R", { id = "hold:peekmap", name = "Peek map", icon = 1, kind = "hold" }))
+ForeverControllerTweaksLookBehind = {}
+assert(ns.Face.SetCellEntry("DD", "R", { id = "hold:lookbehind", name = "Look behind", icon = 1, kind = "hold" }))
 hold("PADRTRIGGER")
-check(press("PADDDOWN", true) == "/click ForeverControllerTweaksPeekMap LeftButton 1", "R2 + down: Peek map's press")
+check(press("PADDDOWN", true) == "/click ForeverControllerTweaksLookBehind LeftButton 1", "R2 + down: Look behind's press")
 hold()
-check(press("PADDDOWN", false) == "/click ForeverControllerTweaksPeekMap LeftButton", "and its release")
-check(ns.Face.Catcher("DD", "R").attrs.macrotext == "/click ForeverControllerTweaksPeekMap RightButton" and ns.Face.Slot("DD", "R") == nil, "catcher: a tap; no shadow slot")
+check(press("PADDDOWN", false) == "/click ForeverControllerTweaksLookBehind LeftButton", "and its release")
+check(ns.Face.Catcher("DD", "R").attrs.macrotext == "/click ForeverControllerTweaksLookBehind RightButton" and ns.Face.Slot("DD", "R") == nil, "catcher: a tap; no shadow slot")
 assert(ns.Face.SetCellEntry("DD", "R", nil))
-ForeverControllerTweaksPeekMap = nil
+ForeverControllerTweaksLookBehind = nil
 -- Catchers follow the header: hidden in a vehicle (in combat too) and while the panel is open.
 W.combat = true
 cond("vehicleui", true)
@@ -1277,31 +1277,17 @@ assert(ns.Face.SetCellEntry("R3", "R", nil))
 assert(ns.Face.SetCellEntry("L3", "T", nil))
 check(W.bindings.PADRSTICK == nil and W.bindings.PADLSTICK == nil and ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].R3 == nil, "cleared: both native again, row dropped")
 
--- Touchpad (TP): the right half of the click arrives as PAD6, routed like a stick press: bound only while a cell holds
--- an entry. The left half (PADBACK) is never ours.
-local touchpad = frames.ForeverControllerTweaksTouchpad
-check(touchpad and touchpad.attrs["ps-kind"] == "dpad" and touchpad.attrs.pressAndHoldAction, "touchpad router: made like the others")
-check(R("TP", "L", { id = "spell:133", kind = "spell" }) and R("TP", "T", nil), "touchpad: every cell routed, no storage slot")
-check(not W.bindings.PAD6 and not W.bindings.PADBACK, "no touchpad cells: nothing bound")
-assert(ns.Face.SetCellEntry("TP", "R", { id = "spell:133", name = "Fireball" }, 1))
-check(W.bindings.PAD6 and W.bindings.PAD6.click == "ForeverControllerTweaksTouchpad:LeftButton" and W.bindings.PAD6.priority == false and not W.bindings.PADBACK, "a used touchpad: PAD6 bound to its router, PADBACK left alone")
-check(faceHeader.attrs["ps-key15"] == "PAD6", "the touchpad key after the stick keys")
-local tShadow = ns.Face.Slot("TP", "R")
-check(tShadow and W.slots[tShadow].id == 133 and ns.Face.Catcher("TP", "R") == nil, "touchpad slot kind: its own shadow slot, no catcher")
-hold("PADRTRIGGER")
-check(press("PAD6", true) == "use " .. tShadow, "RT + touchpad: the shadow slot")
-hold()
-check(press("PAD6", false) == "release " .. tShadow and press("PAD6", true) == false, "touchpad alone: an empty bar does nothing while it is used")
-press("PAD6", false)
-assert(ns.Face.SetCellEntry("TP", "R", nil))
-check(W.bindings.PAD6 == nil and ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].TP == nil, "touchpad cleared: unbound again, row dropped")
+-- No touchpad: the game doesn't let addons bind its click (1.5.7-beta.3 tried PAD6), so a TP cell is refused and
+-- nothing binds PAD6 or PADBACK.
+check(frames.ForeverControllerTweaksTouchpad == nil and not ns.Face.SetCellEntry("TP", "R", { id = "spell:133", name = "Fireball" }, 1), "touchpad: no router, no cell")
+check(not W.bindings.PAD6 and not W.bindings.PADBACK, "touchpad: nothing bound")
 
 -- Auto-run (a whole-button bind entry): only on a button without crossbar slots, on all four of its bars, the key bound
 -- to the game's command by the header instead of the router; dropped in vehicles (in combat too) and with a role.
 local AUTORUN = { id = "bind:autorun", name = "Auto-run" }
 local refused, refusedWhy = ns.Face.SetCellEntry("DU", "L", AUTORUN, 1)
 check(not refused and refusedWhy == ns.Actions.WHOLE_NOTE and not ns.Face.SetCellEntry("FB", "T", AUTORUN), "Auto-run: refused on a D-pad or face button, with the reason")
-check(ns.Face.WholeAllowed("R3") and ns.Face.WholeAllowed("P1") and ns.Face.WholeAllowed("TP") and not ns.Face.WholeAllowed("DU"), "whole-button buttons: paddles, sticks, touchpad")
+check(ns.Face.WholeAllowed("R3") and ns.Face.WholeAllowed("P1") and not ns.Face.WholeAllowed("TP") and not ns.Face.WholeAllowed("DU"), "whole-button buttons: paddles and sticks")
 assert(ns.Face.SetCellEntry("R3", "R", { id = "spell:133", name = "Fireball" }))
 assert(ns.Face.SetCellEntry("R3", "L", AUTORUN))
 local allFour = true
@@ -1327,10 +1313,10 @@ assert(ns.Face.SetCellEntry("R3", "T", AUTORUN))
 assert(ns.Face.SetCellEntry("R3", "R", nil))
 check(W.bindings.PADRSTICK == nil and ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].R3 == nil, "cleared on one bar: every bar cleared, R3 native again")
 -- A synced copy holding it on one bar only still takes the whole key.
-ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].TP = { B = { id = "bind:autorun", name = "Auto-run", kind = "bind" }, T = { id = "spell:133", name = "Fireball", kind = "spell" } }
+ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].L3 = { B = { id = "bind:autorun", name = "Auto-run", kind = "bind" }, T = { id = "spell:133", name = "Fireball", kind = "spell" } }
 ns.Fire("PLAYER_ENTERING_WORLD")
-check(W.bindings.PAD6 and W.bindings.PAD6.command == "TOGGLEAUTORUN", "Auto-run on one bar of a synced copy: the whole key")
-ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].TP = nil
+check(W.bindings.PADLSTICK and W.bindings.PADLSTICK.command == "TOGGLEAUTORUN", "Auto-run on one bar of a synced copy: the whole key")
+ns.db.chars["Player-0-Ann"].cells["054c/0ce6"].L3 = nil
 ns.Fire("PLAYER_ENTERING_WORLD")
 -- A paddle: bound while it has no role, dropped with one.
 ns.Device.Current = function() return pad end

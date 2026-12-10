@@ -322,10 +322,20 @@ BINDING_NAME_FOREVERCONTROLLERTWEAKS_TOGGLE = "Toggle Controller Tweaks"
 -- Routed cells (Face.lua), cells[profileId][code][layer]: their shape, for every module that reads or carries them.
 local CELL_LAYERS = { T = true, L = true, R = true, B = true }
 -- Row codes: "face" buttons (their top-bar slot is reserved), "dpad", and "none" for the buttons without a crossbar
--- slot (the paddles, the stick presses, the touchpad).
-local CELL_CODES = { FB = "face", FR = "face", FL = "face", FT = "face", DU = "dpad", DL = "dpad", DR = "dpad", DD = "dpad", P1 = "none", P2 = "none", P3 = "none", P4 = "none", L3 = "none", R3 = "none", TP = "none" }
+-- slot (the paddles, the stick presses).
+local CELL_CODES = { FB = "face", FR = "face", FL = "face", FT = "face", DU = "dpad", DL = "dpad", DR = "dpad", DD = "dpad", P1 = "none", P2 = "none", P3 = "none", P4 = "none", L3 = "none", R3 = "none" }
+-- Rows of a button no longer routed, dropped wherever cells are loaded or arrive (Cells.ExpandPages): the touchpad
+-- (1.5.7-beta.3 only; the game doesn't let addons bind its click).
+local RETIRED_CODES = { TP = true }
+-- Actions no longer in the picker (Cells.Retired), dropped quietly wherever cells, touch buttons and ring slots load
+-- or arrive: Peek map (until 1.5.7-beta.3; the open map's binding set took the button's release).
+local RETIRED_IDS = { ["hold:peekmap"] = true }
 local Cells = {}
 ns.Cells = Cells
+
+-- True for an entry (or its id) whose action is retired.
+function Cells.Retired(value) return RETIRED_IDS[type(value) == "table" and value.id or value] or false end
+local retired = Cells.Retired
 
 function Cells.PageCount() return ns.Actions and ns.Actions.STANDARD_PAGES or 3 end
 
@@ -359,12 +369,22 @@ end
 
 -- Puts the one entry of each paged cell on every page, in place: the stored or wire shape (a wire entry is the id
 -- alone or a table with it) from before 1.5.5 and sync format 5. Idempotent; page-less cells are left as they are.
--- Returns true when it changed something.
+-- Also drops the RETIRED_CODES rows and the RETIRED_IDS entries. Returns true when it changed something.
 function Cells.ExpandPages(rows)
 	local changed = false
+	for code in pairs(type(rows) == "table" and RETIRED_CODES or NONE) do
+		if rows[code] ~= nil then rows[code], changed = nil, true end
+	end
 	for code, row in pairs(type(rows) == "table" and rows or NONE) do
 		for layer, value in pairs(type(row) == "table" and row or NONE) do
-			if Cells.Paged(code, layer) and (type(value) == "string" or isEntry(value)) then
+			if retired(value) then
+				row[layer], changed = nil, true
+			elseif type(value) == "table" and not isEntry(value) then
+				for page, entry in pairs(value) do
+					if retired(entry) then value[page], changed = nil, true end
+				end
+			end
+			if row[layer] ~= nil and Cells.Paged(code, layer) and (type(value) == "string" or isEntry(value)) then
 				local pages = {}
 				for page = 1, Cells.PageCount() do
 					local copy = value
@@ -573,6 +593,11 @@ local function repairStores(db, fix)
 			for field, depth in pairs(CHAR_TABLES) do
 				if char[field] ~= nil and type(char[field]) ~= "table" then char[field] = nil fix(path .. "." .. field) end
 				if char[field] then tablesDown(char[field], depth, path .. "." .. field, fix) end
+			end
+			for _, rows in pairs(char.cells or NONE) do Cells.ExpandPages(rows) end
+			-- Touch rows aren't cell codes, so only the retired actions go.
+			for _, sides in pairs(char.touchBars or NONE) do
+				for _, list in pairs(type(sides) == "table" and sides or NONE) do Cells.ExpandPages(list) end
 			end
 			for _, flag in ipairs(CHAR_FLAGS) do
 				if char[flag] ~= nil and type(char[flag]) ~= "boolean" then char[flag] = nil fix(path .. "." .. flag) end

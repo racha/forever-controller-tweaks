@@ -603,6 +603,21 @@ if has.Rings then
 	local shown
 	for id, ring in pairs(rings()) do if before[id][3] == "toggle" and ring[3] == "hold" then shown = true end end
 	check(shown, "the Show list picks Hold")
+	focusRow(r, L.RINGS_CAST)
+	r:Select()
+	check(listed(r) and listed(r):find(L.RINGS_CAST_NAMES.button, 1, true), "A opens the Cast on list: " .. tostring(listed(r)))
+	choose(r, 2)
+	local cast
+	for _, ring in ipairs(ns.Rings.List()) do cast = cast or ring.cast == "button" end
+	check(cast and not listed(r), "the Cast on list picks Button release")
+	for _, ring in ipairs(ns.Rings.List()) do assert(ns.Rings.SetCast(ring.id, nil)) end
+	-- Rename, Icon and Delete live in Triangle's menu, not on the panel.
+	local panelButton
+	for _, node in ipairs(r.nodes) do panelButton = panelButton or node.region.GetText and node.region:GetText() == L.RINGS_DELETE end
+	W.press(r, "PAD4")
+	local more = pickerRows()
+	check(not panelButton and contains(more, L.RINGS_RENAME_TITLE) and contains(more, L.RINGS_ICON_TITLE) and contains(more, L.RINGS_DELETE), "Triangle: Rename, Icon and Delete, none on the panel")
+	UI.ActionPicker.Close()
 	for _, ring in ipairs(ns.Rings.List()) do assert(ns.Rings.SetShow(ring.id, "toggle")) end
 	-- The preview (design/rings.md 10.8) is the in-game wheel scaled into its area, following the count, with the
 	-- native highlight on the focused slot.
@@ -651,7 +666,7 @@ if has.Rings then
 		display.scripts.OnUpdate(display, 0.3)
 		check(shown("gamepad-radial-menu-wheelbg") == #Rings.WheelPieces(n) and shown("gamepad-radial-menu-selected") == #Rings.SegmentPieces(n, 1), "ring look: " .. n .. " slots draw the wheel and the highlight")
 	end
-	check(#(display.strings or {}) == 1 and not display.name.shown and display.w == 540 and display.h == 541, "ring look: the wheel only, no title or band, the frame the wheel's size")
+	check(#(display.strings or {}) == 2 and not display.name.shown and not display.nameAbove.shown and display.w == 540 and display.h == 541, "ring look: the wheel only, no title or band, the frame the wheel's size")
 	assert(Rings.SetStyle(2, "compact"))
 	display.scripts.OnUpdate(display, 0.3)
 	-- On the ring frame or under it (the slot views sit on its slot buttons).
@@ -714,6 +729,16 @@ if has.Rings then
 	display.scripts.OnUpdate(display, 0.3)
 	check(sid == "hspell2061_self" and anywhere(fly .. "slot-over-border") == 1 and Rings.View.Focused() == nil and tipUnit == "player", "healer look: Yourself lights You with nothing aimed, as a middle release casts there")
 	check(display.name.shown and display.name.text == "Ann", "healer look: the lit place's name under the ring")
+	-- Near the screen's bottom edge the name goes above the ring; in the middle it stays under it.
+	UIParent.bottom = -2000
+	display.scripts.OnUpdate(display, 0.3)
+	check(display.name.shown and not display.nameAbove.shown, "healer look: in the middle of the screen the name stays under the ring")
+	ringFrame:SetPoint("CENTER", 0, -1990)
+	display.scripts.OnUpdate(display, 0.3)
+	check(display.nameAbove.shown and display.nameAbove.text == "Ann" and not display.name.shown and display.nameAbove.point == "BOTTOM" and display.nameAbove.y > 0, "healer look: near the bottom edge the name shows above the ring")
+	ringFrame:SetPoint("CENTER")
+	UIParent.bottom = nil
+	display.scripts.OnUpdate(display, 0.3)
 	ringFrame:SetAttribute("ps-ring", hid)
 	display.scripts.OnUpdate(display, 0.3)
 	check(not display.name.shown, "healer look: nothing lit, no name")
@@ -785,7 +810,7 @@ if has.Rings then
 	UI.ActionPicker.Choose(1)
 	local h = UI.Current()
 	check(h == UI.HealerWindow.Window() and h ~= b and not ns.Face.CellEntry("P1", "T").healer, "Healer More: opens the window, nothing changed")
-	check(h.portrait.texture == 1001 and #h.nodes == 3 and footer(h).PAD2 == L.BACK, "Healer window: the spell's icon, three rows, B Back")
+	check(h.portrait.texture == 1001 and #h.nodes == 4 and footer(h).PAD2 == L.BACK, "Healer window: the spell's icon, four rows, B Back")
 	focusRow(h, L.HEALER_NAMES)
 	h:Pad("PAD1")
 	check(not ns.Rings.HealerNames() and ns.Face.CharDB().rings.healerNames == false, "Healer window: the names switch, off for every Healer mode button")
@@ -794,6 +819,9 @@ if has.Rings then
 	focusRow(h, L.HEALER_MIDDLE)
 	h:Pad("PAD1")
 	check(listed(h) == nil, "Healer window: the middle is grey while Healer mode is off")
+	focusRow(h, L.HEALER_STAY)
+	h:Pad("PAD1")
+	check(listed(h) == nil, "Healer window: After a cast is grey while Healer mode is off")
 	focusRow(h, L.HEALER_SWITCH)
 	h:Pad("PAD1")
 	check(ns.Face.CellEntry("P1", "T").healer and ns.Rings.HealerRing(ns.Face.CellEntry("P1", "T")) == "hspell101", "Healer window: the switch turns it on")
@@ -807,16 +835,23 @@ if has.Rings then
 	choose(h, 2)
 	entry = ns.Face.CellEntry("P1", "T")
 	check(entry.healerLast and entry.healerMiddle == nil, "Healer window: Last target clears Yourself")
+	focusRow(h, L.HEALER_STAY)
+	h:Pad("PAD1")
+	check(listed(h) == "Close*,Stay open", "Healer window: After a cast's list " .. tostring(listed(h)))
+	choose(h, 2)
+	entry = ns.Face.CellEntry("P1", "T")
+	check(entry.healerStay and ns.Rings.HealerRing(entry) == "hspell101_last_stay", "Healer window: Stay open, its own ring")
+	focusRow(h, L.HEALER_MIDDLE)
 	h:Pad("PAD1")
 	choose(h, 3)
 	focusRow(h, L.HEALER_SWITCH)
 	h:Pad("PAD1")
 	entry = ns.Face.CellEntry("P1", "T")
-	check(not entry.healer and entry.healerMiddle == nil and entry.healerLast == nil, "Healer window: off clears the middle")
+	check(not entry.healer and entry.healerMiddle == nil and entry.healerLast == nil and entry.healerStay == nil, "Healer window: off clears the middle and Stay open")
 	h:Pad("PAD2")
 	check(UI.Current() == b and b.focus.region == heal.region, "Healer window: B goes back to the cell it opened on")
 	UI.HealerWindow.Open({ owner = b, region = heal.region, title = "Touch", entry = function() return ns.Face.CellEntry("P1", "T") end, setHealer = function() return true end })
-	check(#UI.Current().nodes == 2, "Healer window: no middle row without a middle (a touch button)")
+	check(#UI.Current().nodes == 2, "Healer window: no middle or After a cast row without their setters (a touch button)")
 	assert(ns.Face.SetCellEntry("P1", "T", nil, 1))
 end
 UI.CloseAll()

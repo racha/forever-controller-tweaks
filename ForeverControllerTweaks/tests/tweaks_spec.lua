@@ -1671,11 +1671,21 @@ bagLinks = { [0] = { "item:boots" } }
 W.fire("QUEST_COMPLETE")
 W.fire("QUEST_TURNED_IN", 7, 0, 0)
 W.fire("BAG_UPDATE_DELAYED")
-local card
+local card, ring
 for _, f in ipairs(W.frames) do if f.offer then card = f end end
-check(card and card.shown and card.name.text == "item:boots" and card.hint.text:find("to wear it"), "the card names the reward")
--- Y is read each frame, never taken (a quest window may hold the controller), so the card polls IsKeyDown.
+ring = card and card.glyph
+check(card and card.shown and card.name.text == "item:boots" and card.hint.text == "Hold to wear", "the card names the reward")
 do
+	-- The hint is the game's press-and-hold prompt: the Y glyph with its ring, the label 3 units to its right.
+	local function holding() return ring.LoadBar.shown and ring.SpinnerTip.shown and not ring.HoldIndicator.shown end
+	check(ring.key == "PAD4" and ring.w == 24 and card.hint.rel == ring and ring.HoldIndicator.atlas == "gamepad-press&hold-indicator", "Y glyph, 24 units, ring at rest")
+	check(ring.HoldIndicator.shown and ring.HoldIndicatorBG.shown and not ring.LoadBar.shown and not ring.HoldAnim.playing, "at rest: indicator only")
+	local animTypes = {}
+	for _, anim in ipairs(ring.HoldAnim.anims) do animTypes[#animTypes + 1] = anim.animType end
+	check(table.concat(animTypes, ",") == "Rotation,Alpha,RadialProgress" and not ring.holdSwipe, "the native animations; the fill is RadialProgress")
+	local plain = UI.Glyph(UIParent, 24, "FT")
+	check(not rawget(plain, "HoldAnim") and not rawget(plain, "LoadBar") and #plain.textures == 1, "a glyph without opts.hold: no ring, no animation")
+	-- Y is read each frame, never taken (a quest window may hold the controller), so the card polls IsKeyDown.
 	local heldY
 	function IsKeyDown(key) return heldY and key == "PAD4" end
 	local function offerAgain(quest)
@@ -1689,6 +1699,12 @@ do
 	W.advance(0.1)
 	check(count("EquipItemByName") == 0 and card.shown, "released at half a second: not worn")
 	heldY = true
+	W.advance(0.5)
+	check(holding() and ring.HoldAnim.playing and ring.HoldAnim.anims[3].duration == 1, "pressed: the ring fills over one second")
+	heldY = false
+	W.advance(0.1)
+	check(count("EquipItemByName") == 0 and not holding() and ring.HoldIndicator.shown and not ring.HoldAnim.playing, "released at half a second: back at rest, not worn")
+	heldY = true
 	W.advance(1.2)
 	check(count("EquipItemByName") == 1 and calls.EquipItemByName[1][1] == "item:boots" and calls.EquipItemByName[1][2] == 8 and not card.shown, "a one-second hold wears it in its slot, before the release")
 	heldY = false
@@ -1698,6 +1714,7 @@ do
 	offerAgain(9)
 	W.advance(1.5)
 	check(count("EquipItemByName") == 1 and card.shown, "a Y held when the card shows doesn't count")
+	check(not holding() and not ring.HoldAnim.playing, "a stale held Y: no fill")
 	heldY = false
 	W.advance(0.1)
 	heldY = true
@@ -1710,12 +1727,29 @@ do
 	heldY = true
 	W.advance(1.2)
 	check(count("EquipItemByName") == 2 and not card.shown, "in combat: not worn")
+	check(not holding() and not ring.HoldAnim.playing, "the card hides at rest")
 	heldY, W.combat = false, false
 	offerAgain(11)
 	W.fire("PLAYER_REGEN_DISABLED")
 	check(not card.shown, "combat hides it")
+	-- /fct wear: a dry-run card; the completed hold logs what it would wear and equips nothing.
+	W.combat = true
+	ns.commands.wear()
+	check(saidPlain("Wear test: the card is only offered out of combat.") and not card.shown, "/fct wear in combat: says so, no card")
+	W.fire("PLAYER_REGEN_ENABLED")
+	W.combat = false
+	ns.commands.wear()
+	check(card.shown and card.name.text == "item:boots", "/fct wear: the first gear in the bags")
+	W.advance(0.1)
+	heldY = true
+	W.advance(1.2)
+	check(count("EquipItemByName") == 2 and not card.shown and saidPlain("Wear test: would wear item:boots"), "the test card's hold logs, never equips")
+	heldY = false
+	bagLinks[0] = {}
+	ns.commands.wear()
+	check(card.shown and card.name.text == "item:staff" and card.offer.test, "no gear in the bags: the main hand, still a test")
+	card:Hide()
 end
-W.fire("PLAYER_REGEN_ENABLED")
 Tweaks.Set("wearRewards", false)
 
 -- 21. Eat & drink: two secure item buttons; the best food and, for mana users, the best drink, written out of combat.
@@ -1813,8 +1847,8 @@ for _, category in ipairs(ns.Actions.Catalog()) do
 		end
 	end
 end
-local lookEntry, mapEntry = ns.Actions.Find("hold:lookbehind"), ns.Actions.Find("hold:peekmap")
-check(lookEntry and lookEntry.kind == "hold" and mapEntry and mapEntry.category == "Windows", "the hold actions are in the picker")
+local lookEntry = ns.Actions.Find("hold:lookbehind")
+check(lookEntry and lookEntry.kind == "hold" and not ns.Actions.Find("hold:peekmap"), "Look behind is in the picker; Peek map is gone")
 check(text("hold:lookbehind") == "/click ForeverControllerTweaksLookBehind RightButton", "a touch button or ring taps a hold action once (its toggle)")
 check(ns.Actions.Assign(300, lookEntry) == nil, "a hold action never goes into a crossbar slot")
 
@@ -1838,32 +1872,6 @@ look:Fire("OnClick", "RightButton", false)
 check(count("FlipCameraYaw") == 7, "a tap turns round (a toggle)")
 look:Fire("OnClick", "RightButton", false)
 
--- Peek map: our secure button clicks the game's own map button on press and release; on an open map a press only closes.
-local map = ForeverControllerTweaksPeekMap
-check(map:GetAttribute("type") == "click" and map:GetAttribute("typerelease") == "click" and map:GetAttribute("pressAndHoldAction") and map:GetAttribute("useOnKeyDown"), "press-and-hold: the click on the press and on the release")
-check(map:GetAttribute("clickbutton") == nil, "no map button in this stub: nothing to click")
-QuestLogMicroButton = W.new("Button")
-local mapSpec = { visible = false }
-WorldMapFrame = blizz(mapSpec)
-W.fire("PLAYER_ENTERING_WORLD")
-check(map:GetAttribute("clickbutton") == QuestLogMicroButton, "the game's own map button")
-map:Fire("PreClick", "LeftButton", true)
-check(map:GetAttribute("typerelease") == "click", "map closed at the press: the release closes it")
-mapSpec.visible = true
-map:Fire("PreClick", "LeftButton", true)
-check(map:GetAttribute("typerelease") == nil, "map already open (a lost release): this press only closes it")
-map:Fire("PreClick", "RightButton", false)
-check(map:GetAttribute("typerelease") == "click", "a tap toggles")
-mapSpec.visible = false
-W.fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-map:Fire("PreClick", "LeftButton", true)
-check(map:GetAttribute("typerelease") == nil, "in combat: a press toggles, its release does nothing")
-W.combat = false
-W.fire("PLAYER_REGEN_ENABLED")
-map:Fire("PreClick", "LeftButton", true)
-check(map:GetAttribute("typerelease") == "click", "out of combat: a peek again")
-
 -- Track nearest quest: the nearest, then the next nearest.
 quests = { { questID = 21, title = "Far" }, { questID = 22, title = "Near" }, { questID = 23, title = "Mid" }, { questID = 24, isHeader = true } }
 distance = { [21] = 900, [22] = 10, [23] = 50 }
@@ -1878,7 +1886,7 @@ check(calls.SuperTrack[2][1] == 23 and tracked == 21, "again: the next nearest, 
 ForeverControllerTweaksTrackQuest:Click()
 check(tracked == 22, "and round")
 
--- Mark next: kill order from skull, stepped by the secure snippet on the release, back to skull after combat.
+-- Mark next: kill order from skull, then clear, stepped by the secure snippet on the release, back to skull after combat.
 local mark = ForeverControllerTweaksMarkNext
 local function markPress()
 	local env = setmetatable({}, { __index = _G })
@@ -1891,7 +1899,7 @@ end
 check(mark:GetAttribute("type") == "raidtarget" and mark:GetAttribute("action") == "set" and mark:GetAttribute("unit") == "target" and mark:GetAttribute("macrotext") == nil, "a raidtarget button, no macro text")
 check(mark.wrap and markPress() == 8 and markPress() == 7 and markPress() == 6, "skull, cross, square")
 for _ = 1, 4 do markPress() end
-check(markPress() == 1 and markPress() == 8, "star, then skull again")
+check(markPress() == 1 and markPress() == 0 and markPress() == 8, "star, then clear (marker 0: the set action's SetRaidTarget(unit, 0)), then skull again")
 W.fire("PLAYER_REGEN_ENABLED")
 check(markPress() == 8, "after combat it starts at skull")
 

@@ -16,7 +16,7 @@ local function fresh()
 		now = (world and world.now or 0) + 1000, clock = 86400 * 20000, hour = 20, zone = "Westfall", subzone = "Sentinel Hill", resting = false, instance = nil, instanceName = nil,
 		raid = false, group = false, lfgGroup = false, size = 0, role = "NONE", guild = false, combat = false, dead = false,
 		health = 100, mana = 100, quest = nil, lfg = nil,
-		units = { player = { name = "Tester", level = 24, player = true, friend = true } },
+		units = { player = { name = "Tester", level = 24, player = true, friend = true, faction = "Alliance" } },
 		channels = { 1, "General - Westfall", false, 2, "Trade - City", false, 4, "LookingForGroup", false },
 		bags = { [0] = { "Linen Cloth", "Minor Healing Potion" }, [1] = { "Hearthstone", "Linen Cloth", "Healing Potion" } },
 		friends = { "Morwen", "Hesk-Realm" }, roster = { "Gildor-Realm", "Morwen-Realm", "Tester-Realm" },
@@ -31,7 +31,7 @@ function GetGameTime() return world.hour, 0 end
 local function unitField(key, default) return function(unit) local u = world.units[unit] if u then return u[key] end return default end end
 function UnitName(unit) local u = world.units[unit] if u then return u.name, u.realm end end
 function UnitClass() return "Priest", "PRIEST" end
-UnitLevel, UnitIsPlayer, UnitIsDead, UnitClassification = unitField("level"), unitField("player"), unitField("dead"), unitField("kind")
+UnitLevel, UnitIsPlayer, UnitIsDead, UnitClassification, UnitFactionGroup = unitField("level"), unitField("player"), unitField("dead"), unitField("kind"), unitField("faction")
 function UnitIsFriend(_, unit) local u = world.units[unit] return u and u.friend end
 function UnitCanAttack(_, unit) local u = world.units[unit] return u and u.hostile end
 function UnitIsUnit(a, b) return a == b end
@@ -543,6 +543,73 @@ assert(find(list(scene({ quest = 166, group = true, size = 3 })), "Anyone doing 
 C_QuestLog.GetQuestObjectives = readObjectives
 assert(countOf(list(scene({ group = true, size = 3, objectives = OBJECTIVES })), "Quest") == 0, "no super-tracked quest: no quest lines, whatever the log holds")
 
+-- The leveling guide's active step (a fake guide window): what the player is doing becomes the quest lines, said to
+-- the group when grouped. Read only; a missing, hidden or broken guide changes nothing.
+local function shown() return true end
+local function guide(elements, hidden)
+	local idle = { IsShown = shown, step = { active = false, elements = { { tag = "turnin", questId = 5 } } } }
+	local row = { IsShown = shown, step = { active = true, elements = elements } }
+	RXPFrame = { IsShown = function() return not hidden end, CurrentStepFrame = { framePool = { idle, row } } }
+end
+local function guideRows(elements, changes)
+	guide(elements)
+	return list(scene(changes))
+end
+local GROUP = { group = true, size = 3 }
+rows = guideRows({ { tag = "accept", questId = 166, completed = true }, { tag = "accept", questId = 166 } }, GROUP)
+assert(rows[1].text == "Picking up " .. QUEST and rows[1].channel.kind == "PARTY" and rows[2].text == "Anyone need " .. QUEST .. "? Grabbing it now" and countOf(rows, "Quest") == 2, "accept, grouped: " .. show(rows))
+rows = guideRows({ { tag = "accept", questId = 166 } })
+assert(find(rows, "Picking up " .. QUEST) and not find(rows, "Anyone need " .. QUEST .. "? Grabbing it now"), "accept, alone: " .. show(rows))
+local questTitle, questLink = C_QuestLog.GetTitleForQuestID, GetQuestLink
+C_QuestLog.GetTitleForQuestID, GetQuestLink, ACCEPT = function() end, function() end, "Accept"
+rows = guideRows({ { tag = "accept", questId = 900, text = "|cFFFFFF00Accept|r *The Missing Diplomat*" } })
+assert(find(rows, "Picking up The Missing Diplomat"), "a quest the game doesn't know yet: the step's own words, without Accept: " .. show(rows))
+rows = guideRows({ { tag = "accept", questId = 900, text = "|TInterface\\Icon:0|t" } })
+assert(not find(rows, "Picking up "), "no name at all: the step is left out")
+C_QuestLog.GetTitleForQuestID, GetQuestLink, ACCEPT = questTitle, questLink, nil
+rows = guideRows({ { tag = "turnin", questId = 166 } }, GROUP)
+assert(rows[1].text == "Turning in " .. QUEST and rows[2].text == "Done with " .. QUEST .. ", turning in", "turn-in: " .. show(rows))
+local OTHER = GetQuestLink(77)
+rows = guideRows({ { tag = "complete", questId = 77 } }, { quest = 166, group = true, size = 3, objectives = OBJECTIVES })
+assert(rows[1].text == OTHER .. ": Defias Pillager 4/8" and rows[2].text == "Need 4 more Defias Pillager" and not find(rows, QUEST .. ": Defias Pillager 4/8"), "a kill step on another quest than the tracked one: the step's quest wins: " .. show(rows))
+rows = guideRows({ { tag = "hs", text = "Hearth to Kharanos" } }, GROUP)
+assert(rows[1].text == "Hearthing to Kharanos, back soon" and rows[2].text == "Hearthing, brb" and rows[1].channel.kind == "PARTY", "hearth: " .. show(rows))
+rows = guideRows({ { tag = "fly", text = "|cFFFFFFFFFly to|r Thunder Bluff." } })
+assert(rows[1].text == "Flying to Thunder Bluff, be there soon" and rows[2].text == "Taking the flight path", "fly: " .. show(rows))
+rows = guideRows({ { tag = "fly", text = "Vol vers Thunder Bluff" } })
+assert(find(rows, "Taking the flight path") and not find(rows, "Flying to"), "no place in the words: only the line without it")
+rows = guideRows({ { tag = "goto", text = "Go to 52.0,29.9" } }, GROUP)
+assert(rows[1].text == "On my way to Sentinel Hill" and rows[2].text == "Heading out, follow me", "goto: " .. show(rows))
+rows = guideRows({ { tag = "home", text = "Set your Hearthstone to Goldshire" }, { tag = "xp" } })
+assert(countOf(rows, "Quest") == 0, "setting the hearthstone and unknown tags: no lines")
+guide({ { tag = "accept", questId = 166 } })
+settings = scene()
+local guideBox = chatBox("SAY")
+assert(find(list(settings, "", guideBox), "Picking up " .. QUEST))
+local steps = RXPFrame.CurrentStepFrame.framePool[2].step
+steps.elements = { { tag = "fly", text = "Fly to Thunder Bluff" } }
+assert(find(list(settings, "", guideBox), "Picking up " .. QUEST), "the same box: read on the dirty flags, not every snapshot")
+fire("QUEST_ACCEPTED", 166)
+assert(find(list(settings, "", guideBox), "Flying to Thunder Bluff, be there soon"), "a quest accepted: read again")
+steps.elements = { { tag = "hs", text = "Hearth to Kharanos" } }
+assert(find(list(settings, "", guideBox), "Flying to Thunder Bluff, be there soon"), "the step moved on with no event: still the old one on this box")
+C.Focus(guideBox)
+assert(find(list(settings, "", guideBox), "Hearthing to Kharanos, back soon"), "the keyboard opening on the box reads the step again")
+local TRACKED = { quest = 166, group = true, size = 3, objectives = OBJECTIVES }
+RXPFrame = nil
+local plainRows = show(list(scene(TRACKED)))
+guide({ { tag = "accept", questId = 77 } }, true)
+assert(show(list(scene(TRACKED))) == plainRows, "the guide window hidden: the old quest lines")
+RXPFrame = { IsShown = shown, CurrentStepFrame = setmetatable({}, { __index = function() error("changed guide version") end }) }
+assert(show(list(scene(TRACKED))) == plainRows, "an error inside the read: no error, the old quest lines")
+guide({ { tag = SECRET, questId = 166 }, { tag = "fly", text = SECRET } })
+rows = full(scene())
+assert(find(rows, "Taking the flight path") and not find(rows, "Flying to") and not find(rows, "Picking up " .. QUEST), "a secret tag is skipped, a secret text has no place: " .. show(rows))
+guide({ { tag = "accept", questId = SECRET } })
+assert(show(list(scene(TRACKED))) == plainRows, "a secret quest id: the step is left out")
+RXPFrame = nil
+assert(show(list(scene(TRACKED))) == plainRows and countOf(list(scene(GROUP)), "Quest") == 0, "no guide: as before")
+
 -- Fields: what a box is for decides what it is offered. A frame is known by its name, its parents' names or its
 -- dialog; only chat fields get phrases.
 local function field(name, parent, extra)
@@ -861,6 +928,61 @@ for _, other in ipairs({ { name = "Renew", sourceUnit = "target", isHelpful = tr
 	buff(other)
 	assert(not C.state.prompts.buffed, "no thanks for a short, own or secret buff")
 end
+
+-- The channel ring (L1): the channels the player can speak in now, in order, at most 8; off in combat.
+local function ringOf(combat)
+	local out = {}
+	for i, choice in ipairs(K.ChannelChoices(C.Snapshot(SAY), combat)) do out[i] = choice.label .. (choice.off and "*" or "") end
+	return table.concat(out, " | ")
+end
+local function ally(name, extra)
+	local u = { name = name, player = true, faction = "Alliance" }
+	for key, value in pairs(extra or {}) do u[key] = value end
+	return u
+end
+local ME = { name = "Tester", player = true, faction = "Alliance" }
+scene()
+assert(ringOf() == "Say | Yell | 1. General | 2. Trade | 4. LookingForGroup", "solo: " .. ringOf())
+scene({ group = true, size = 3 })
+assert(ringOf() == "Say | Party | Yell | 1. General | 2. Trade | 4. LookingForGroup", "party: " .. ringOf())
+scene({ group = true, raid = true, size = 12 })
+assert(ringOf():find("^Say | Party | Raid | Yell"), "raid: " .. ringOf())
+scene({ group = true, lfgGroup = true, size = 5 })
+assert(ringOf():find("^Say | Party | Instance | Yell"), "instance: " .. ringOf())
+scene({ guild = true })
+assert(ringOf():find("^Say | Guild | Yell"), "guild: " .. ringOf())
+scene({ units = { player = ME, target = ally("Morwen") } })
+local choices = K.ChannelChoices(C.Snapshot(SAY))
+assert(ringOf():find("^Say | Whisper Morwen | Yell") and choices[2].channel.kind == "WHISPER" and choices[2].channel.target == "Morwen", "a player target of your faction: " .. ringOf())
+scene({ units = { player = ME, target = ally("Hesk", { realm = "Other" }) } })
+assert(K.ChannelChoices(C.Snapshot(SAY))[2].label == "Whisper Hesk" and K.ChannelChoices(C.Snapshot(SAY))[2].channel.target == "Hesk-Other", "another realm: whispered by the full name")
+scene({ units = { player = ME, target = ally("Grukk", { faction = "Horde" }) } })
+assert(ringOf():find("^Say | Yell"), "the other faction: no whisper")
+scene({ units = { player = ME, target = { name = "Stormwind Guard", friend = true } } })
+assert(ringOf():find("^Say | Yell"), "an NPC: no whisper")
+local isUnit = UnitIsUnit
+UnitIsUnit = function(a, b) return a == b or a == "target" and b == "player" end
+scene({ units = { player = ME, target = ally("Tester") } })
+assert(ringOf():find("^Say | Yell"), "yourself: no whisper")
+UnitIsUnit = isUnit
+scene()
+C.Hear("WHISPER", "hey", "Aria-Realm")
+assert(ringOf():find("^Say | Whisper Aria | Yell"), "the last whisperer: " .. ringOf())
+scene({ units = { player = ME, target = ally("Morwen"), focus = ally("Fenn") } })
+C.Hear("WHISPER", "hey", "Morwen-Realm")
+assert(ringOf():find("^Say | Whisper Morwen | Whisper Fenn | Yell"), "the whisperer is the target: listed once; then the focus: " .. ringOf())
+scene({ units = { player = ME, target = ally("Morwen"), focus = ally("Morwen") } })
+assert(ringOf():find("^Say | Whisper Morwen | Yell"), "the focus is the target: listed once")
+scene({ channels = { 1, "General - Elwynn", false, 3, "LocalDefense - Elwynn", true, 5, "Crafters", false } })
+assert(ringOf() == "Say | Yell | 1. General | 5. Crafters", "joined channels by number, a disabled one left out: " .. ringOf())
+scene({ group = true, size = 3, guild = true, units = { player = ME, target = ally("Morwen") }, channels = { 1, "General", false, 2, "Trade", false, 3, "A", false, 4, "B", false } })
+choices = K.ChannelChoices(C.Snapshot(SAY))
+assert(#choices == 8 and choices[8].label == "3. A", "at most 8: " .. ringOf())
+scene({ group = true, size = 3, guild = true, units = { player = ME, target = ally("Morwen") } })
+assert(ringOf(true) == "Say* | Party | Guild | Whisper Morwen | Yell* | 1. General* | 2. Trade* | 4. LookingForGroup*", "combat: say, yell and channels off: " .. ringOf(true))
+scene({ units = { player = ME, target = ally(SECRET) }, channels = { 1, SECRET, false, 2, "Trade - City", false } })
+C.Hear("WHISPER", "hey", SECRET)
+assert(ringOf() == "Say | Yell | 2. Trade", "secret names: left out: " .. ringOf())
 
 print("suggest_spec: engine ok")
 
@@ -1444,6 +1566,64 @@ assert(#saved.blocked == C.BLOCKED and saved.blocked[1] == "box" .. (C.BLOCKED +
 local nameless = newChat()
 C.Deny(nameless, saved, true)
 assert(#saved.blocked == C.BLOCKED and saved.blocked[1] ~= "" and C.Denied(nameless, saved), "a box with no name is remembered for the session only")
+
+-- The channel list: L1 in a chat box opens the channels in the tab, in their chat colours; the D-pad picks (round
+-- the ends, past greyed rows), L1 again switches the line the way a switch row does, Circle cancels.
+scene({ group = true, size = 3, guild = true })
+ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 }, PARTY = { r = 0.67, g = 0.67, b = 1 }, GUILD = { r = 0.25, g = 1, b = 0.25 }, YELL = { r = 1, g = 0.25, b = 0.25 }, CHANNEL1 = { r = 1, g = 0.75, b = 0.75 } }
+function Obj:SetTextColor(r, g, b) self.color = { r, g, b } end
+local ringEdit = newChat("SAY")
+focus = ringEdit
+V.Observe()
+V.Type("hello")
+local tabRows, kb = V.Frame().tab.inner.rows, V.Frame()
+local function rowAt(i) return tabRows[i].text:GetText(), tabRows[i].text.color, tabRows[i].hl:IsShown(), tabRows[i].tag:GetText() end
+V.Press("PADLSHOULDER")
+local label, color, lit, tag = rowAt(1)
+assert(V.State().ring and kb.tab.inner.head:GetText() == "Channel" and label == "Say" and lit and tag == "Now" and color[1] == 1 and color[3] == 1, "L1: the list, focus on the line's channel, tagged")
+label, color = rowAt(2)
+assert(label == "Party" and color[1] == 0.67 and rowAt(3) == "Guild" and select(2, rowAt(3))[2] == 1 and rowAt(4) == "Yell" and rowAt(5) == "1. General", "the rows in chat colours")
+V.Stick("Left", 0, 1)
+V.Stick("Right", 0, 1)
+V.Press("PAD4")
+V.Press("PAD1")
+V.Press("PADRSHOULDER")
+assert(V.State().set == nil and kb:IsShown() and line() == "hello" and V.State().ring.focus == 1, "sticks and other buttons do nothing while it is open")
+V.Press("PADDDOWN")
+assert(V.State().ring.focus == 2 and select(3, rowAt(2)) and not select(3, rowAt(1)), "D-pad down")
+V.Press("PADDUP")
+V.Press("PADDUP")
+assert(V.State().ring.focus == #V.State().ring.choices, "D-pad up past the top: round to the last")
+V.Press("PADDDOWN")
+V.Press("PADDDOWN")
+V.Press("PADLSHOULDER")
+assert(not V.State().ring and lineKind() == "PARTY" and line() == "hello" and ringEdit.text == "" and kb.tab.inner.head:GetText() ~= "Channel", "L1 again: the line switches to Party, the chat box untouched, the tab back to suggestions")
+V.Press("PADLSHOULDER")
+assert(V.State().ring.focus == 2 and select(4, rowAt(2)) == "Now", "reopened: the focus starts on Party")
+V.Press("PADDDOWN")
+V.Press("PAD2")
+assert(not V.State().ring and kb:IsShown() and bindings.PAD2 == nil and lineKind() == "PARTY" and line() == "hello", "Circle cancels: no change, no send, the keyboard stays open")
+V.Release("PAD2")
+inCombat = true
+V.Press("PADLSHOULDER")
+assert(select(2, rowAt(1))[1] == 0.5 and V.State().ring.focus == 2, "in combat Say is grey")
+V.Press("PADDDOWN")
+V.Press("PADDDOWN")
+assert(V.State().ring.focus == 2 and select(2, rowAt(4))[1] == 0.5, "only Party and Guild can be picked: down from Guild wraps past the grey rows")
+V.Press("PADDDOWN")
+assert(V.State().ring.focus == 3, "to Guild")
+V.Press("PADLSHOULDER")
+inCombat = false
+assert(lineKind() == "GUILD" and line() == "hello", "Guild in combat: " .. tostring(lineKind()))
+ChatTypeInfo = nil
+local plainBox = newChat()
+focus = plainBox
+V.Observe()
+V.Press("PADLSHOULDER")
+assert(not V.State().ring, "not a chat box: L1 does nothing")
+V.Release("PADLSHOULDER")
+focus = nil
+V.Observe()
 
 saved.suggest.usage.Ready.i = 0.2
 fire("PLAYER_LOGOUT")

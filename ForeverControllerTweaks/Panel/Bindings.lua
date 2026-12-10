@@ -69,12 +69,9 @@ local DRAWING_PLACE = { (WIDTH - 400 * DRAWING_SCALE) / 2, (AREA_TOP + AREA_BOTT
 -- the drawing. Only controls the addon can set are listed: the D-pad and face buttons and the stick presses (cells)
 -- and the modifiers (their roles, which the layer headers follow); the game keeps the centre buttons to itself.
 local LEFT_ORDER = { "L1", "L2", "DU", "DR", "DD", "DL", "L3", "P2", "P4" }
-local RIGHT_ORDER = { "R1", "R2", "TP", "FT", "FR", "FB", "FL", "R3", "P1", "P3" }
--- The stick presses and the touchpad (PlayStation art only): cells without a crossbar slot, the same on every page,
--- like a free paddle's.
-local STICKS = { L3 = true, R3 = true, TP = true }
--- The touchpad row has no glyph of its own on the drawing: its line runs into the touchpad's, which lights up.
-local DRAWN_AT = { TP = "SEL" }
+local RIGHT_ORDER = { "R1", "R2", "FT", "FR", "FB", "FL", "R3", "P1", "P3" }
+-- The stick presses: cells without a crossbar slot, the same on every page, like a free paddle's.
+local STICKS = { L3 = true, R3 = true }
 -- A stick press nothing of ours takes over runs the game's own binding (the core context; the bar modifiers are
 -- bindings of their own, so it is the same on every bar): its cells show it, like the reserved face cells. Known
 -- actions by the game's own prompt name and gold action-bar art; another one by its binding name and the stick glyph.
@@ -196,7 +193,7 @@ B.NativeStick = nativeStick
 
 local function cellTip(cell)
 	local paddle, stick = UI.MOD_CODES[cell.code], STICKS[cell.code]
-	local kind = cell.reserved and L.FACE_SLOT or paddle and L.PADDLE_SLOT or cell.code == "TP" and L.TOUCHPAD_SLOT or stick and L.STICK_SLOT or L.CROSSBAR_SLOT
+	local kind = cell.reserved and L.FACE_SLOT or paddle and L.PADDLE_SLOT or stick and L.STICK_SLOT or L.CROSSBAR_SLOT
 	local choose = cell.slot and GetCursorInfo() and L.PLACE_HELD or L.CHOOSE_ACTION
 	local actions = { { "PAD1", choose }, { "PAD3", L.CLEAR_SLOT } }
 	if paddle then actions[3] = { "PAD4", L.PADDLE_ROLE } end
@@ -212,7 +209,6 @@ local function cellTip(cell)
 		lines[#lines + 1] = string.format(L.STICK_EMPTY, UI.Name(cell.code))
 		lines[#lines + 1] = string.format(L.STICK_NATIVE[cell.code], UI.Name(cell.code))
 	end
-	if cell.code == "TP" then lines[#lines + 1] = L.TOUCHPAD_LEFT end
 	return { title = boundName(cell) or L.EMPTY, lines = lines, actions = actions, side = cell.row.left and "left" or "right" }
 end
 
@@ -415,7 +411,7 @@ function B.FocusLine(line, board, rowList, focusRow)
 		row.rule:SetVertexColor(RULE_TONE[1], RULE_TONE[2], RULE_TONE[3], 0.35)
 	end
 	local y = focusRow and focusRow.top + ROW_H
-	local points = focusRow and board:Curve(DRAWN_AT[focusRow.code] or focusRow.code, focusRow.left and NAME_X + NAME_W or WIDTH - NAME_X - NAME_W, y)
+	local points = focusRow and board:Curve(focusRow.code, focusRow.left and NAME_X + NAME_W or WIDTH - NAME_X - NAME_W, y)
 	if not points then return line:Hide() end
 
 	local inset = B.Inset(focusRow)
@@ -453,6 +449,7 @@ local function openHealer(cell)
 		end,
 		setHealer = function(on) return ns.Face.SetHealer(code, layer, on, shown) end,
 		setMiddle = function(middle) return ns.Face.SetHealerMiddle(code, layer, middle, shown) end,
+		setStay = function(stay) return ns.Face.SetHealerStay(code, layer, stay, shown) end,
 	})
 end
 
@@ -627,8 +624,7 @@ end
 local function drawFocus()
 	local focusRow = guided and rows[guided.detected] or not guided and window.focus and window.focus.region and window.focus.region.row
 	local active = guided and function(code) return UI.MOD_CODES[code] end or nil
-	local control = focusRow and (DRAWN_AT[focusRow.code] or focusRow.code)
-	drawing:Style(active, control and { [control] = true } or {}, control, false)
+	drawing:Style(active, focusRow and { [focusRow.code] = true } or {}, focusRow and focusRow.code, false)
 	B.FocusLine(curve, drawing, rows, focusRow and focusRow:IsShown() and focusRow or nil)
 	drawNames()
 end

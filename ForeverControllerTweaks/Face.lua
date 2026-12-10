@@ -16,9 +16,7 @@
 -- hover and gamepad focus.
 -- A back paddle has no crossbar slot: only its cells route (a layer without one does nothing), and only while the
 -- paddle has no role, so it still outputs PADPADDLEn. The stick presses (L3, R3) are the same, without roles: bound
--- only while a cell holds an entry, so an unused one keeps its native Auto-run or Ping. The touchpad (TP) is the same:
--- the game sends the right half of a touchpad click as PAD6 (its own Shapes label, Shp_TouchpadR) and the left half
--- as PADBACK, which stays the game's (Focus UI, Edit Mode, search fields); no controller config is written for it.
+-- only while a cell holds an entry, so an unused one keeps its native Auto-run or Ping.
 -- Auto-run (a bind entry, Actions.WHOLE) runs only from a key bound to its command, and a binding is the key's on every
 -- bar: no snippet can rebind with the bar, as no restricted code sees a bar modifier change. So it takes the whole
 -- button: one of these without crossbar slots, stored on all four of its cells, and the header binds the key to the
@@ -32,20 +30,19 @@ local ACTION_SLOT = { interact = 5, inspect = 6, back = 7, jump = 8 }
 -- The game's default bindings (bar slots 1-8), used only when the core binding context can't be read.
 local ASSUMED_SLOT = { PADDLEFT = 1, PADDUP = 2, PADDRIGHT = 3, PADDDOWN = 4, PAD3 = 5, PAD4 = 6, PAD2 = 7, PAD1 = 8 }
 -- Cells use the Bindings grid's ids: row codes (face positions first, in Layout.FACE_POSITIONS order, as the router
--- index; the paddles, stick presses and touchpad last, so Glyphs' ps-key1..8 stay the crossbar keys) and layers T/L/R/B (top,
+-- index; the paddles and stick presses last, so Glyphs' ps-key1..8 stay the crossbar keys) and layers T/L/R/B (top,
 -- left, right, bottom bar).
-local CODES = { "FB", "FR", "FL", "FT", "DU", "DL", "DR", "DD", "P1", "P2", "P3", "P4", "L3", "R3", "TP" }
+local CODES = { "FB", "FR", "FL", "FT", "DU", "DL", "DR", "DD", "P1", "P2", "P3", "P4", "L3", "R3" }
 local CODE_KEY = {
 	FB = "PAD1", FR = "PAD2", FL = "PAD3", FT = "PAD4", DU = "PADDUP", DL = "PADDLEFT", DR = "PADDRIGHT", DD = "PADDDOWN",
-	P1 = "PADPADDLE1", P2 = "PADPADDLE2", P3 = "PADPADDLE3", P4 = "PADPADDLE4", L3 = "PADLSTICK", R3 = "PADRSTICK", TP = "PAD6",
+	P1 = "PADPADDLE1", P2 = "PADPADDLE2", P3 = "PADPADDLE3", P4 = "PADPADDLE4", L3 = "PADLSTICK", R3 = "PADRSTICK",
 }
 local CODE_POS = { FB = "bottom", FR = "right", FL = "left", FT = "top" }
 local POS_CODE = { bottom = "FB", right = "FR", left = "FL", top = "FT" }
-local ROUTER_NAME = { DU = "DpadUp", DL = "DpadLeft", DR = "DpadRight", DD = "DpadDown", P1 = "Paddle1", P2 = "Paddle2", P3 = "Paddle3", P4 = "Paddle4", L3 = "LeftStick", R3 = "RightStick", TP = "Touchpad" }
+local ROUTER_NAME = { DU = "DpadUp", DL = "DpadLeft", DR = "DpadRight", DD = "DpadDown", P1 = "Paddle1", P2 = "Paddle2", P3 = "Paddle3", P4 = "Paddle4", L3 = "LeftStick", R3 = "RightStick" }
 local PADDLES = { P1 = true, P2 = true, P3 = true, P4 = true }
--- Buttons without a crossbar slot: the paddles, the stick presses and the touchpad. Paddle roles (PaddleFree) stay
--- paddle-only.
-local NO_SLOT = { P1 = true, P2 = true, P3 = true, P4 = true, L3 = true, R3 = true, TP = true }
+-- Buttons without a crossbar slot: the paddles and the stick presses. Paddle roles (PaddleFree) stay paddle-only.
+local NO_SLOT = { P1 = true, P2 = true, P3 = true, P4 = true, L3 = true, R3 = true }
 -- A router's kind for a ring's Dynamic stick (Rings.lua): a face button and R3 aim with the left stick, the rest with
 -- the right one.
 local KIND = { L3 = "lstick", R3 = "rstick" }
@@ -499,7 +496,8 @@ end
 
 -- Healer mode on a native cell (native = true; the game's slot holds the action) is a flag per spec group:
 -- specs[group] = "on", or "last" with Last target. Yourself in the middle is "on" there and middles[group] = "self"
--- beside it: 1.5.7's Repair drops any other specs value, so an older build reads it as on with Cancel. The entry's id,
+-- beside it: 1.5.7's Repair drops any other specs value, so an older build reads it as on with Cancel. After a cast:
+-- Stay open is stays[group] = true beside either. The entry's id,
 -- name and icon are the slot's action when it was last turned on, kept for display and for older versions (which read
 -- healer and healerLast); the ring casts whatever the slot holds now. A copy saved before 1.5.7 has no specs: it moves
 -- to the spec group active when it is first read.
@@ -522,10 +520,11 @@ local function copySpecs(entry)
 	return out
 end
 
--- A copy of a native cell's middles with group's set to value (nil clears it); nil when none is left.
-local function middlesWith(entry, group, value)
+-- A copy of a native cell's per group table (field: "middles" or "stays") with group's set to value (nil clears it);
+-- nil when none is left.
+local function groupsWith(entry, field, group, value)
 	local out = {}
-	for key, middle in pairs(type(entry.middles) == "table" and entry.middles or NONE) do out[key] = middle end
+	for key, flag in pairs(type(entry[field]) == "table" and entry[field] or NONE) do out[key] = flag end
 	out[group] = value
 	return next(out) and out or nil
 end
@@ -541,26 +540,28 @@ local function healerFits(found)
 	return not ok or secret(helpful) or helpful ~= false
 end
 
--- views[entry] = { slot action id, spec mode, view or false }: Glyphs reads cells many times a second and Find walks
+-- views[entry] = { slot action id, spec mode, stay, view or false }: Glyphs reads cells many times a second and Find walks
 -- the catalog. Dropped on layout and catalog changes.
 local WEAK = { __mode = "k" }
 local views = setmetatable({}, WEAK)
 
--- What a native cell reads as now: an entry for the slot's live action with healer (and healerLast or healerMiddle)
+-- What a native cell reads as now: an entry for the slot's live action with healer (healerLast or healerMiddle, healerStay)
 -- from the active spec group's flag; nil when the flag is off or the live action can't open the healer ring (the slot
 -- fires natively).
 local function nativeView(entry, code, layer, page)
-	local mode = page and nativeMiddle(entry, specGroup())
+	local group = specGroup()
+	local mode = page and nativeMiddle(entry, group)
 	if not mode then return nil end
 	local slot = storageSlot(code, layer, page)
 	local id = slot and ns.Actions.CurrentId(slot)
 	if not id or secret(id) then return nil end
 
+	local stay = type(entry.stays) == "table" and entry.stays[group] and true or nil
 	local seen = views[entry]
-	if seen and seen[1] == id and seen[2] == mode then return seen[3] or nil end
+	if seen and seen[1] == id and seen[2] == mode and seen[3] == stay then return seen[4] or nil end
 	local found = ns.Actions.Find(id)
-	local view = healerFits(found) and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true, healer = true, healerLast = mode == "last" or nil, healerMiddle = mode == "self" and "self" or nil }
-	views[entry] = { id, mode, view or false }
+	local view = healerFits(found) and { id = found.id, name = found.name, icon = found.icon, kind = ns.Actions.KindOf(found), native = true, healer = true, healerLast = mode == "last" or nil, healerMiddle = mode == "self" and "self" or nil, healerStay = stay }
+	views[entry] = { id, mode, stay, view or false }
 	return view or nil
 end
 
@@ -578,7 +579,7 @@ local function liveKey(list)
 	local parts = {}
 	Cells.EachCell(list, function(code, layer, entry, page)
 		local view = entry.native and nativeView(entry, code, layer, page)
-		if view then parts[#parts + 1] = code .. layer .. tostring(page) .. view.id .. (view.healerLast and "+" or view.healerMiddle and "*" or "") end
+		if view then parts[#parts + 1] = code .. layer .. tostring(page) .. view.id .. (view.healerLast and "+" or view.healerMiddle and "*" or "") .. (view.healerStay and "!" or "") end
 	end)
 	table.sort(parts)
 	return table.concat(parts, " ")
@@ -751,7 +752,7 @@ local function setNativeHealer(list, code, layer, page, entry, on)
 	if on then new.id, new.name, new.icon, new.kind = found.id, found.name, found.icon, ns.Actions.KindOf(found) end
 	new.native, new.healer, new.specs = true, true, specs
 	if on then new.healerLast = specs[group] == "last" or nil end
-	if not on then new.middles = middlesWith(new, group, nil) end
+	if not on then new.middles, new.stays = groupsWith(new, "middles", group, nil), groupsWith(new, "stays", group, nil) end
 	setCell(list, code, layer, page, next(specs) and new or nil)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
@@ -778,7 +779,7 @@ function Face.SetHealer(code, layer, on, page)
 	local new = {}
 	for key, value in pairs(entry) do new[key] = value end
 	new.healer = on or nil
-	if not on then new.healerLast, new.healerMiddle = nil, nil end
+	if not on then new.healerLast, new.healerMiddle, new.healerStay = nil, nil, nil end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true
@@ -804,10 +805,28 @@ function Face.SetHealerMiddle(code, layer, middle, page)
 		local group = specGroup()
 		new.specs = copySpecs(entry)
 		new.specs[group] = middle == "last" and "last" or "on"
-		new.middles = middlesWith(entry, group, middle == "self" and "self" or nil)
+		new.middles = groupsWith(entry, "middles", group, middle == "self" and "self" or nil)
 	else
 		new.healerMiddle = middle == "self" and "self" or nil
 	end
+	setCell(list, code, layer, page, new)
+	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
+	return true
+end
+
+-- A Healer mode cell's After a cast: stay true keeps its ring open after each cast (a Toggle ring with Stay open,
+-- Rings.HealerRing), false closes it (a Hold ring). healerStay = true; a native cell's stays[group]. Only on a cell in
+-- Healer mode now, on page (default 1) for a paged cell. Fires FCT_LAYOUT_CHANGED("layout").
+function Face.SetHealerStay(code, layer, stay, page)
+	if InCombatLockdown() then return nil, "out of combat only" end
+	local list = cells(true)
+	page = editPage(code, layer, page)
+	local shown = cellAt(list, code, layer, page)
+	if not (shown and shown.healer) then return nil, "Healer mode is off on this button." end
+
+	local entry, new = storedAt(list, code, layer, page), {}
+	for key, value in pairs(entry) do new[key] = value end
+	if entry.native then new.stays = groupsWith(entry, "stays", specGroup(), stay and true or nil) else new.healerStay = stay and true or nil end
 	setCell(list, code, layer, page, new)
 	ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 	return true

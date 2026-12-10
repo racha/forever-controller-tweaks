@@ -734,10 +734,16 @@ local frame = Rings.Frame()
 local display = View.Wheel(frame)
 display:SetPoint("CENTER", frame, "CENTER")
 display:SetFrameLevel(frame:GetFrameLevel() + 1)
--- A healer ring's lit place's name, just under its places: the game's normal font at its tooltip title's size.
+-- A healer ring's lit place's name, just under its places (nameAbove, just over them, where the screen ends under the
+-- ring): the game's normal font at its tooltip title's size. Two fixed lines, never re-anchored: the ring frame is
+-- protected and moves in combat (_open at a button), so only which one shows changes.
+local NAME_GAP = GEO.COMPACT_R + HEAL.OVER / 2 + 4
 display.name = display:CreateFontString(nil, "OVERLAY", "GameTooltipHeaderText")
-display.name:SetPoint("TOP", display, "CENTER", 0, -(GEO.COMPACT_R + HEAL.OVER / 2 + 4))
+display.name:SetPoint("TOP", display, "CENTER", 0, -NAME_GAP)
 display.name:Hide()
+display.nameAbove = display:CreateFontString(nil, "OVERLAY", "GameTooltipHeaderText")
+display.nameAbove:SetPoint("BOTTOM", display, "CENTER", 0, NAME_GAP)
+display.nameAbove:Hide()
 
 local views = {}
 local drawn, focused, dirty, rangeIn = {}, nil, false, 0
@@ -803,18 +809,30 @@ end
 -- The lit place's name (no realm) in its class colour under a healer ring: the aimed place, or with nothing aimed the
 -- middle's; none while nothing is lit or Rings.HealerNames is off. The name and class may be secret: the name goes
 -- straight into the text, a secret class counts as unknown.
+-- Above the ring when the line under it would end below the screen's bottom edge. Both lines get the text, so the
+-- one under the ring measures it.
 local function drawName()
 	local ring, i = drawn.ring, focused or drawn.last
 	local view = ring and ring.healer and i and i > 0 and Rings.HealerNames() and views[i]
 	local unit = view and view.pickable and Rings.HealerUnits[i]
-	display.name:SetShown(not not unit)
-	if not unit then return end
-	display.name:SetText((UnitName(unit)))
+	if not unit then
+		display.name:Hide()
+		return display.nameAbove:Hide()
+	end
 	local _, class = UnitClass(unit)
 	class = plain(class)
 	local color = class and RAID_CLASS_COLORS[class]
-	if color then return display.name:SetTextColor(color.r, color.g, color.b) end
-	display.name:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+	local r, g, b
+	if color then r, g, b = color.r, color.g, color.b else r, g, b = HIGHLIGHT_FONT_COLOR:GetRGB() end
+	for _, name in ipairs({ display.name, display.nameAbove }) do
+		name:SetText((UnitName(unit)))
+		name:SetTextColor(r, g, b)
+	end
+	local _, y = display:GetCenter()
+	local bottom = UIParent:GetBottom()
+	local above = not not (y and bottom and (y - NAME_GAP - display.name:GetStringHeight()) * display:GetEffectiveScale() < bottom * UIParent:GetEffectiveScale())
+	display.name:SetShown(not above)
+	display.nameAbove:SetShown(above)
 end
 
 -- A healer place plays the cast fill only on the place picked last: every place casts the same spell, at its unit.
@@ -907,6 +925,7 @@ display:SetScript("OnHide", function()
 	tip(nil)
 	View.DrawHub(display, nil)
 	display.name:Hide()
+	display.nameAbove:Hide()
 	display.healer = nil
 	listenHealer(false)
 	drawn, focused, openMode, hovered = {}, nil, nil, nil

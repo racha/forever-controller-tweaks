@@ -213,9 +213,17 @@ function Obj:SetVertexColor(r, g, b) self.color = { r, g, b } end
 function Obj:IsMouseOver() return false end
 function Obj:CreateAnimationGroup()
 	local g = new("Anim", self)
-	function g:CreateAnimation() return new("A", g) end
+	function g:CreateAnimation(kind)
+		local a = new("A", g)
+		a.animType = kind
+		function a:SetDuration(d) self.duration = d end
+		g.anims = g.anims or {}
+		table.insert(g.anims, a)
+		return a
+	end
 	function g:IsPlaying() return self.playing end
 	function g:Play() self.playing = true end
+	function g:Stop() self.playing = false end
 	return g
 end
 

@@ -3,13 +3,10 @@
 --   Look behind (hold)  the camera turns round while held (FlipCameraYaw, as the game's own flip binding does) and
 --                       back on the release. A lost release (a window took the pad) is made good by the next press,
 --                       and combat start turns it back. A tap from a touch button or ring is a toggle.
---   Peek map (hold)     our secure button clicks the game's own map button on the press and again on the release.
---                       When the map is already open at a press (its window kept the last release), that press only
---                       closes it. A tap is a toggle. Nothing is shown or hidden by our own code.
 --   Track nearest quest the nearest quest by distance; again for the next nearest (C_SuperTrack).
 --   Mark next           the next raid mark in kill order (skull, cross, square, moon, triangle, diamond, circle, star)
---                       on the target: a secure raidtarget button whose marker a secure snippet steps, so it works in
---                       combat too; back to skull after combat and when the group changes.
+--                       on the target, then a press that clears it: a secure raidtarget button whose marker a secure
+--                       snippet steps, so it works in combat too; back to skull after combat and when the group changes.
 --   Best healing potion, Best mana potion, Best grenade, Best bandage
 --                       a secure item button holding the best of that kind in the bags (Gear.Best's one pass, see
 --                       Gear.Dirty), written out of combat on bag changes and when an item the game hadn't loaded
@@ -64,39 +61,6 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Peek map: a press-and-hold secure button (type on the press, typerelease on the release).
-
-local MAP_BUTTONS = { "QuestLogMicroButton", "WorldMapMicroButton" }
-local map = CreateFrame("Button", "ForeverControllerTweaksPeekMap", UIParent, "SecureActionButtonTemplate")
-map:RegisterForClicks("AnyUp", "AnyDown")
-map:SetAttribute("useOnKeyDown", true)
-map:SetAttribute("pressAndHoldAction", true)
-map:SetAttribute("type", "click")
-map:SetAttribute("typerelease", "click")
-
-local function mapOpen() return WorldMapFrame and WorldMapFrame:IsShown() or false end
-
--- Out of combat only (attributes are locked in combat): a press on an open map closes it and leaves its release be.
-map:SetScript("PreClick", function(self, button, down)
-	if InCombatLockdown() then return end
-	if button == "RightButton" then return self:SetAttribute("typerelease", "click") end
-	if down then self:SetAttribute("typerelease", not mapOpen() and "click" or nil) end
-end)
-
--- In combat the press only toggles and the release does nothing. A peek would need the map's shown state at the
--- press, and no secure snippet can read it: the map isn't a protected frame, so its handle is refused in combat.
-ns.On("FCT_COMBAT_START", function() map:SetAttribute("typerelease", nil) end)
-ns.On("PLAYER_REGEN_ENABLED", function() map:SetAttribute("typerelease", "click") end)
-
-local function aimMap()
-	if InCombatLockdown() or map:GetAttribute("clickbutton") then return end
-	for _, name in ipairs(MAP_BUTTONS) do
-		if _G[name] then return map:SetAttribute("clickbutton", _G[name]) end
-	end
-end
-ns.On("PLAYER_ENTERING_WORLD", aimMap)
-
----------------------------------------------------------------------------------------------------------------------
 -- Track nearest quest.
 
 local function nearest()
@@ -126,13 +90,14 @@ local track = CreateFrame("Button", "ForeverControllerTweaksTrackQuest", UIParen
 track:SetScript("OnClick", function() Tweaks.TrackNearest() end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Mark next: the snippet steps the mark on each release (the action's /click) before the button sets it.
+-- Mark next: the snippet steps the mark on each release (the action's /click) before the button sets it. Skull down
+-- to star, then marker 0, which the "set" action turns into SetRaidTarget(unit, 0): the mark is cleared.
 
 local MARK_SNIPPET = [[
 	if down then return end
 	local i = self:GetAttribute("fct-next") or 1
-	self:SetAttribute("marker", 9 - i)
-	self:SetAttribute("fct-next", i % 8 + 1)
+	self:SetAttribute("marker", (9 - i) % 9)
+	self:SetAttribute("fct-next", i % 9 + 1)
 ]]
 local markHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
 local mark = Gear.SecureButton("ForeverControllerTweaksMarkNext")

@@ -1,7 +1,7 @@
 -- Forever Controller Tweaks action rings (design/rings.md): radial menus of catalog actions, per character, opened from
 -- any routed face or D-pad cell (Face.lua) or touch button (Touch.lua) that holds the entry "ring:<id>".
 --
--- Storage: ns.db.chars[char].rings = { nextId, list = { { id, name, icon, count, stick, show, style, middle, stay, slots = { [i] = { id, name,
+-- Storage: ns.db.chars[char].rings = { nextId, list = { { id, name, icon, count, stick, show, style, middle, stay, cast, slots = { [i] = { id, name,
 -- icon, kind } } } }, healerNames } (1.5.1 kept one list for the account in ns.db.rings: Core.MoveRings hands it out at
 -- load). healerNames = false: no aimed name under the Healer mode rings (nil: on).
 -- Per character, the slot each ring fired last: ns.db.chars[char].ringLast[ring id] = { i, slot id } (healer rings by
@@ -14,7 +14,10 @@
 -- pressed again closes it, but A, when it opened the ring, then uses the slot aimed at; "hold": up only while the
 -- button is held, its release uses the slot aimed at or just closes.
 -- stay: true keeps a Toggle ring open after a slot is used (its release, A, the stick let go, a mouse click), aimed back
--- at the middle; nil closes it (After a pick: Close). Hold, healer and touch rings never stay.
+-- at the middle; nil closes it (After a pick: Close). Hold and touch rings never stay; a healer ring does when its
+-- binding says so (After a cast: Stay open).
+-- cast: "button" (Cast on: Button release): letting a held ring's stick go keeps the pick, lit, and the button's release
+-- (A on a Toggle ring left open) uses it; nil (Stick release) fires on the let-go. Healer rings always fire on it.
 -- style: "full" (the game-menu radial wheel) or "compact" (the radial flyout, the aura and stance picker).
 -- middle: what letting go in the middle of a held ring does (and A with nothing aimed). "cancel": nothing; "last":
 -- the slot this character used last fires, and the ring's buttons show its icon (Rings.LiveIcon).
@@ -41,7 +44,8 @@
 --                         closes and a Toggle ring stays open, its opening key bound to the ring from then on;
 --   _key(key, down)       a key the open held ring bound, through the key button: the aiming stick's directions keep
 --                         the pick, and the release that leaves none down (the stick back in the middle) closes the
---                         ring and fires it, as the native radial menu does; A fires the slot aimed at (or the kept
+--                         ring and fires it, as the native radial menu does (not with cast "button", r<id>c: the
+--                         pick waits for the button's release or A); A fires the slot aimed at (or the kept
 --                         pick), nothing aimed keeps it open; B and the stick's press close;
 --   _held()               how many of the aiming stick's direction keys are down, and their names;
 --   _last(id)             the slot a middle release fires with middle "last": the last one used, if it still fires
@@ -57,7 +61,8 @@
 --   _close()              hides it; _arm(ref, which, id, i) writes one slot's action on a button.
 -- No action slot is used: the actions fire through direct secure attributes (spell, item, toy, macrotext).
 -- Healer mode (design/healer-mode.md): a binding with healer = true opens a healer ring, id "h<entry id>", made from the
--- binding (Rings.HealerRing), not stored: always Hold, Dynamic stick, Compact, 7 slots that all fire the
+-- binding (Rings.HealerRing), not stored: Hold (Toggle with stay when the binding has healerStay, After a cast: Stay
+-- open), Dynamic stick, Compact, 7 slots that all fire the
 -- binding's spell or item, slot i on unit HEALER_UNITS[i] (r<id>u<i>). Its middle is the binding's: "cancel", "last"
 -- (healerLast) or "self" (healerMiddle, Yourself: the player's place, SELF_SLOT). _arm sets the button's unit (and drops the
 -- self/focus/mouseover cast checks there); _pick skips a slot whose unit is missing or can't be helped (dead allies
@@ -69,9 +74,9 @@
 -- for _release and _key to read; nothing insecure decides what fires. The wrap runs them only for a pointer that moved
 -- (the motion argument), so a hidden cursor resting where a ring opens never aims.
 -- Stick keys: the game sends a stick's directions as keys (PADRSTICKUP...) only while the CVar GamePadStickAxisButtons
--- is on, so a held ring switches it on while it is open, and a fight starts with it on when a cell holds a held ring;
--- it never changes in combat, and a shield keeps the keys from the game's own flyouts (below). Without the keys a ring
--- fires on the button's release or A.
+-- is on, so it stands on while a cell holds a ring or a Healer mode binding (in a fight and out of it), and a held ring
+-- opened without that switches it on while it is open; it never changes in combat, and a shield keeps the keys from the
+-- game's own flyouts (below). Without the keys a ring fires on the button's release or A.
 -- That CVar covers both sticks, but the other stick's keys are left unbound: an unbound stick key doesn't stop the
 -- analog stick, so that stick keeps walking or moving the camera as the game's own (Stick pass and block, below).
 local ns = ForeverControllerTweaks
@@ -451,6 +456,16 @@ function Rings.SetStay(id, stay)
 	return changed()
 end
 
+-- cast: "button" keeps a held ring's pick when the stick is let go, for the button's release (Cast on: Button release);
+-- anything else fires on the stick's let-go (Stick release, nil).
+function Rings.SetCast(id, cast)
+	local ring, err = editable(id)
+	if not ring then return nil, err end
+
+	ring.cast = cast == "button" and "button" or nil
+	return changed()
+end
+
 function Rings.SlotEntry(id, i)
 	local ring = Rings.Get(id)
 	return ring and ring.slots[i]
@@ -500,7 +515,9 @@ local function repairSlots(ring, path, fix)
 	end
 	for i, slot in pairs(ring.slots) do
 		local good = type(i) == "number" and i % 1 == 0 and i >= 1 and i <= MAX_SLOTS and type(slot) == "table" and type(slot.id) == "string" and not ringOf(slot.id)
-		if not good then
+		if ns.Cells.Retired(slot) then
+			ring.slots[i] = nil
+		elseif not good then
 			ring.slots[i] = nil
 			fix(path .. ".slots." .. tostring(i))
 		else
@@ -561,6 +578,11 @@ local function repairList(rings, base, fix)
 			if ring.stay ~= nil and ring.stay ~= true then
 				ring.stay = nil
 				fix(path .. ".stay")
+			end
+			-- Rings made before the setting have none: stick release, as healer rings work.
+			if ring.cast ~= nil and ring.cast ~= "button" then
+				ring.cast = nil
+				fix(path .. ".cast")
 			end
 			repairSlots(ring, path, fix)
 			seen[ring.id] = true
@@ -646,6 +668,23 @@ function Rings.Repair(db, fix)
 						end
 					end
 					if entry.middles and not next(entry.middles) then entry.middles = nil end
+					-- After a cast: Stay open, healerStay = true on a binding in Healer mode; a native cell's stays[group] = true
+					-- beside that group's flag.
+					if entry.healerStay ~= nil and not (entry.healerStay == true and entry.healer) then
+						entry.healerStay = nil
+						fix("healerStay " .. tostring(code) .. " " .. tostring(layer))
+					end
+					if entry.stays ~= nil and not (type(entry.stays) == "table" and entry.native) then
+						entry.stays = nil
+						fix("healer stays " .. tostring(code) .. " " .. tostring(layer))
+					end
+					for group, stay in pairs(entry.stays or NONE) do
+						if not (stay == true and entry.specs and entry.specs[group]) then
+							entry.stays[group] = nil
+							fix("healer stay " .. tostring(group) .. " " .. tostring(code) .. " " .. tostring(layer))
+						end
+					end
+					if entry.stays and not next(entry.stays) then entry.stays = nil end
 				end)
 			end
 			-- A last pick: { slot index, slot id } of a ring that exists, or of a healer ring (its binding decides).
@@ -962,6 +1001,7 @@ local STAY = [[
 -- any, whatever is still marked down (an up that never comes, as after an ApplyConfigs mid-aim, can't keep a
 -- diagonal open). Further out it waits for every key to be released, and then fires unless the stick is at the RIM.
 -- A release with nothing to fire keeps the ring open: a stick pushed as the ring opened comes back to aim.
+-- A ring with Cast on: Button release (r<id>c) never fires on a stick key: its pick waits for the button or A.
 -- ponytail: the pick moves only on a key event, so a stick rolled within one direction key's range keeps the pick
 -- made where that key went down; the display shows the live slot. Reading the stick every frame needs an insecure
 -- poll, which can't fire.
@@ -988,7 +1028,8 @@ local KEY = ([[
 		local held, names = self:RunAttribute("_held")
 		local free = not down and len < %s
 		self:SetAttribute("ps-trace", format("key %%s %%s len=%%.2f now=%%s kept=%%s down=%%s%%s", key, down and "down" or "up", len or -1, tostring(now), tostring(self:GetAttribute("ps-pick")), names, free and " let go" or ""))
-		if down or not free and (held > 0 or len >= %s) then return end
+		-- Cast on: Button release (r<id>c): the stick only aims; the pick stays for the button's release or A.
+		if down or self:GetAttribute("r" .. id .. "c") or not free and (held > 0 or len >= %s) then return end
 		pick = self:GetAttribute("ps-pick")
 	end
 	if not pick then return end
@@ -1158,6 +1199,7 @@ local function write(ring, index)
 	frame:SetAttribute(prefix .. "y", ring.style)
 	frame:SetAttribute(prefix .. "m", ring.middle ~= "cancel" and ring.middle or nil)
 	frame:SetAttribute(prefix .. "o", ring.show == "toggle" and ring.stay or nil)
+	frame:SetAttribute(prefix .. "c", ring.cast == "button" or nil)
 	-- The snippets keep the last pick from here on; one that no longer fits is dropped.
 	local last, stale = lastIndex(ring)
 	if stale then lastPicks()[ring.id] = nil end
@@ -1178,13 +1220,14 @@ end
 function Rings.HealerRing(entry)
 	if not (entry and Rings.HealerAllowed(entry)) then return end
 	-- A binding with Last target (healerLast) or Yourself (healerMiddle) gets its own ring: the middle is the ring's,
-	-- and %W keeps "_" unique.
+	-- and %W keeps "_" unique. After a cast: Stay open (healerStay) makes it a Toggle ring with stay, its own ring too.
 	local middle = entry.healerLast and "last" or entry.healerMiddle == "self" and "self" or "cancel"
-	local id = "h" .. tostring(entry.id):gsub("%W", "") .. (middle ~= "cancel" and "_" .. middle or "")
+	local stay = entry.healerStay and true or nil
+	local id = "h" .. tostring(entry.id):gsub("%W", "") .. (middle ~= "cancel" and "_" .. middle or "") .. (stay and "_stay" or "")
 	if InCombatLockdown() then return written[id] and id or nil end
 	local slots = {}
 	for i = 1, #HEALER_UNITS do slots[i] = entry end
-	local ring = { id = id, name = entry.name, icon = entry.icon, count = #HEALER_UNITS, stick = "dynamic", show = "hold", style = "compact", middle = middle, healer = true, entry = entry, units = HEALER_UNITS, slots = slots }
+	local ring = { id = id, name = entry.name, icon = entry.icon, count = #HEALER_UNITS, stick = "dynamic", show = stay and "toggle" or "hold", style = "compact", middle = middle, stay = stay, healer = true, entry = entry, units = HEALER_UNITS, slots = slots }
 	healers[id] = ring
 	setup()
 	write(ring, { [entry.id] = ns.Actions.Find(entry.id) })
@@ -1210,6 +1253,7 @@ local function applyNow()
 		frame:SetAttribute("r" .. id .. "y", nil)
 		frame:SetAttribute("r" .. id .. "m", nil)
 		frame:SetAttribute("r" .. id .. "o", nil)
+		frame:SetAttribute("r" .. id .. "c", nil)
 		frame:SetAttribute("r" .. id .. "l", nil)
 		for i = 1, MAX_SLOTS do
 			for _, part in ipairs({ "t", "k", "v", "u" }) do frame:SetAttribute("r" .. id .. part .. i, nil) end
@@ -1402,28 +1446,33 @@ frame:HookScript("OnAttributeChanged", function(_, name, value)
 end)
 
 ---------------------------------------------------------------------------------------------------------------------
--- Stick keys: GamePadStickAxisButtons on while a held ring is open (touch rings don't aim), and for a whole fight when
--- this character has a held ring on a cell. Every change of the CVar drops our controller config until Remap writes it
--- again, and Remap can't write in combat, so the CVar never changes in combat: a ring opened in a fight that started
--- with the keys off fires on the button's release or A only. At combat start (FCT_COMBAT_START, before the lockdown and
--- before Remap.ApplyNow("combat") writes our config again) the keys go on for the fight if a cell holds a ring or a
--- Healer mode binding; the fight's end puts the player's value back, or the close of a held ring still open then.
--- Out of combat it is driven by the ring frame's ps-mode, not its OnShow: a held ring can open over a touch ring already
--- up, and a touch ring over a held one.
+-- Stick keys: GamePadStickAxisButtons stands on while the Gamepad UI is on and this character's cells (its profile in
+-- use) hold a ring or a Healer mode binding, out of combat and in it, so a ring opens with the keys on whatever modifier
+-- is held; opening and closing a ring then writes nothing. Otherwise a held ring switches it on while it is open (touch
+-- rings don't aim). Every change of the CVar drops our controller config until Remap writes it again: a button the
+-- layout moves (L1 as a bar modifier) held across it would come up as its native key, so it is never switched while
+-- one is held (a 0.1 s ticker waits for the release), and Remap can't write in combat, so it never changes in combat: a
+-- ring opened in a fight that started with the keys off fires on the button's release or A only. At combat start
+-- (FCT_COMBAT_START, before the lockdown and before Remap.ApplyNow("combat") writes our config again) the keys go on for
+-- the fight if a routed cell holds a ring or a Healer mode binding. The player's value goes back once none does or the
+-- Gamepad UI goes off (out of combat, after a held ring still open then closes).
+-- Out of combat a held ring's own switch is driven by the ring frame's ps-mode, not its OnShow: a held ring can open
+-- over a touch ring already up, and a touch ring over a held one.
 -- First as a temp value (C_CVar.SetTempCVar, never saved, so a /reload or a crash mid-ring leaves nothing behind), read
 -- back; a client that refuses it gets the saved write, the player's value kept in ns.db.ringAxisSaved and put back
 -- at the next login if the ring never closed. Never written when it already holds the wanted value. A failed write
 -- leaves the button's release and A to fire.
--- The write and its restore change the controller config, so a held ring holds Remap (Remap.Hold) from its open until
--- the CVar is back: no ApplyConfigs mid-aim or with the stick keys still on. Combat start doesn't hold it: the apply
--- right after must run.
+-- The write and its restore change the controller config, so Remap is held (Remap.Hold) around them, and a held ring
+-- holds it from its open until its close (and the CVar is back, when it switched it): no ApplyConfigs mid-aim or with
+-- the stick keys still on. Combat start doesn't hold it: the apply right after must run.
 -- The game's own radial flyouts close on any pad button, a stick key too: while the keys are on by us the shield
 -- (below) keeps only those keys from them, once a run-time check shows it hands the other buttons on.
 -- ponytail: a saved 1 the client didn't apply at login (a known client issue) reads as 1 and isn't rewritten, so
 -- for a player who keeps it on the keys may not come until it is toggled; writing 0 then 1 on open would cover that.
 
 local AXIS = "GamePadStickAxisButtons"
--- engaged: a held ring or the fight switched the keys on (or found them on); a held ring also holds Remap. temp: on as
+-- engaged: the keys stand on, or a held ring or the fight switched them on (or found them on); a held ring also holds
+-- Remap. temp: on as
 -- a temp value; restoring: the restore is queued for the next frame; waiting: the restore's ticker while a moved
 -- button is held.
 local engaged, temp, restoring, waiting
@@ -1586,11 +1635,13 @@ local function keysOn()
 end
 
 local function engage()
-	-- Opened again before the last close's restore ran, or in a fight started with the keys on: they are on. In combat
-	-- the CVar can't change (Remap couldn't write our config again): the ring fires on the release or A.
-	if not ns.db or engaged or InCombatLockdown() then return end
-	engaged = true
+	-- Opened again before the last close's restore ran, with the keys standing on, or in a fight started with them on:
+	-- they are on. In combat the CVar can't change (Remap couldn't write our config again): the ring fires on the release
+	-- or A.
+	if not ns.db or InCombatLockdown() then return end
 	ns.Remap.Hold(true, stillHeld)
+	if engaged then return end
+	engaged = true
 	keysOn()
 end
 
@@ -1603,15 +1654,46 @@ local function heldRingRouted()
 	return found
 end
 
+local restoreAxis
 local function stopWaiting()
 	if not waiting then return end
 	waiting:Cancel()
 	waiting = nil
 end
 
-local function restoreAxis()
+-- Out of combat the keys stand on, as for a fight, while the Gamepad UI is on and this character's cells hold a ring or
+-- a Healer mode binding: a ring then opens with them on, whatever modifier is held. Switched on only with no moved
+-- button held (keysOn), waiting for its release meanwhile.
+-- ponytail: the stick keys then come out of combat too, unbound; whether a Blizzard window on the gamepad cursor reacts to
+-- them is unchecked. If one does, stand them down while the pad is free (FCT_PAD_FREE) and on again after.
+local function standing() return ns.db and ns.Active() and heldRingRouted() end
+
+local function standOn()
+	if InCombatLockdown() then return end
+	if GetCVar(AXIS) ~= "1" and movedHeld() then
+		waiting = waiting or C_Timer.NewTicker(WAIT, function()
+			if movedHeld() then return end
+			stopWaiting()
+			restoreAxis()
+		end)
+		return
+	end
+	stopWaiting()
+	if not engaged then ns.debug("rings: stick keys on while a ring is on a button") end
+	engaged = true
+	if GetCVar(AXIS) ~= "1" then
+		ns.Remap.Hold(true, stillHeld)
+		keysOn()
+	end
+	updateShield()
+	ns.Remap.Hold(false)
+end
+
+-- The keys stand on (above), or the player's value goes back.
+function restoreAxis()
 	restoring = nil
 	if frame:GetAttribute("ps-mode") == "hold" then return end
+	if standing() then return standOn() end
 	local db = ns.db
 	local saved = db and db.ringAxisSaved
 	local on = temp or saved ~= nil
@@ -1698,6 +1780,8 @@ frame:HookScript("OnAttributeChanged", function(_, name, value)
 end)
 -- After the repair above (FCT_READY handlers run in order).
 ns.On("FCT_READY", restoreAxis)
+-- The Gamepad UI, the cells or the profile in use changed: the keys may stand on, or go back.
+for _, event in ipairs({ "FCT_ACTIVE_CHANGED", "FCT_LAYOUT_CHANGED", "FCT_PROFILES_CHANGED", "FCT_RINGS_CHANGED" }) do ns.On(event, restoreAxis) end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- /fct ringlog: the last ring events the snippets wrote (ps-trace: opens, releases, stick keys, closes) with the time,

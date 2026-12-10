@@ -265,7 +265,7 @@ end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Sections. Entries go slim on the wire: the id alone, or a table of the id and its flags (healer, healerLast,
--- native, and kind when the id's prefix doesn't say it); name and icon are display copies, rebuilt on arrival.
+-- healerMiddle, healerStay, native with its specs, middles and stays, and kind when the id's prefix doesn't say it); name and icon are display copies, rebuilt on arrival.
 
 local DISPLAY = { name = true, icon = true }
 
@@ -634,7 +634,7 @@ end
 
 local function fatEntry(wire, old, index)
 	local entry = type(wire) == "string" and { id = wire } or type(wire) == "table" and copy(wire) or nil
-	if not (entry and type(entry.id) == "string") then return nil end
+	if not (entry and type(entry.id) == "string") or ns.Cells.Retired(entry) then return nil end
 	local same = type(old) == "table" and old.id == entry.id and old or nil
 	local known = index[entry.id]
 	local name, icon = gameName(entry.id)

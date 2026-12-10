@@ -677,6 +677,41 @@ aim(0, 0)
 check(press("PAD1", true) == nil and press("PAD1", false) == nil and ring.shown, "keys: A with nothing aimed keeps the ring open")
 aim(270)
 check(press("PAD1", true) == nil and press("PAD1", false) == "macro /sit" and not ring.shown, "keys: A fires the slot aimed at (no stick keys)")
+-- Cast on: Button release (r<id>c): the stick only aims. Let go, the pick stays lit; the button's release fires it, and
+-- on a Toggle ring left open by its release, A does.
+W.combat = false
+assert(Rings.SetCast(heals.id, "button"))
+check(ring.attrs[p .. "c"] == true and Rings.Get(heals.id).cast == "button", "cast on: Button release written for the snippets")
+W.combat = true
+open()
+aim(90)
+press("PADRSTICKRIGHT", true)
+aim(0, 0)
+check(press("PADRSTICKRIGHT", false) == nil and ring.shown and ring.attrs["ps-pick"] == 3, "cast on button: the stick let go keeps the pick, nothing fires")
+aim(180)
+press("PADRSTICKDOWN", true)
+aim(0, 0)
+check(press("PADRSTICKDOWN", false) == nil and ring.shown and ring.attrs["ps-pick"] == 5, "cast on button: another slot aimed changes the pick")
+check(press("PADDRIGHT", false) == "item item:6948" and not ring.shown, "cast on button: the button's release fires the pick")
+open()
+aim(90, 0.7)
+check(press("PADRSTICKRIGHT", false) == nil and ring.shown, "cast on button: a key let go short of the rim fires nothing")
+check(press("PADDRIGHT", false) == "spell 639" and not ring.shown, "cast on button: the button's release fires where the stick points")
+W.combat = false
+assert(Rings.SetShow(heals.id, "toggle"))
+W.combat = true
+open()
+check(press("PADDRIGHT", false) == nil and ring.shown, "cast on button, Toggle: the release centred opens the ring")
+aim(90)
+press("PADRSTICKRIGHT", true)
+aim(0, 0)
+check(press("PADRSTICKRIGHT", false) == nil and ring.shown and ring.attrs["ps-pick"] == 3, "cast on button, Toggle: the stick let go keeps the pick")
+check(press("PAD1", true) == nil and press("PAD1", false) == "spell 639" and not ring.shown, "cast on button, Toggle: A fires the pick")
+W.combat = false
+assert(Rings.SetShow(heals.id, "hold"))
+assert(Rings.SetCast(heals.id, "stick"))
+check(ring.attrs[p .. "c"] == nil and Rings.Get(heals.id).cast == nil, "cast on: Stick release stores nothing")
+W.combat = true
 open()
 aim(90)
 press("PADRSTICKRIGHT", true)
@@ -840,120 +875,147 @@ W.combat = false
 assert(Rings.SetShow(heals.id, "hold"))
 for _, i in ipairs({ 2, 4, 6, 8 }) do assert(Rings.SetSlot(heals.id, i, nil)) end
 
--- GamePadStickAxisButtons: on while a held ring is open, the player's value saved and put back (in combat, after the
--- fight; after a /reload mid-ring, at login), never written when it already holds the wanted value.
+-- GamePadStickAxisButtons: out of combat it stands on, as for a fight, while the Gamepad UI is on and a cell holds a
+-- ring (heals on D-pad right): a ring opens with the keys already on, whatever modifier is held. The player's value is
+-- saved and put back when no ring is on a cell, the Gamepad UI goes off, or at login after a /reload; never written
+-- when it already holds the wanted value.
 local AXIS = "GamePadStickAxisButtons"
 -- The restore waits a frame, out of the click that closes the ring.
 local function nextFrame() while afters[1] do table.remove(afters, 1)() end end
+-- From here on the restore's waits are recorded.
+local tickers = {}
+C_Timer.NewTicker = function(_, fn)
+	local t = { fn = fn }
+	function t:Cancel() self.cancelled = true end
+	tickers[#tickers + 1] = t
+	return t
+end
+local function fire()
+	aim(90)
+	press("PADRSTICKRIGHT", true)
+	aim(0, 0)
+	return press("PADRSTICKRIGHT", false)
+end
+-- heals on D-pad right and the bottom face button, or on no cell.
+local cells
+do
+	local dr, fb = ns.Face.CellEntry("DR", "T"), ns.Face.CellEntry("FB", "T")
+	function cells(on)
+		assert(ns.Face.SetCellEntry("DR", "T", on and dr or nil) and ns.Face.SetCellEntry("FB", "T", on and fb or nil))
+		nextFrame()
+	end
+end
 nextFrame()
 W.cvars[AXIS], W.writes = "0", {}
-open()
-check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 1, "axis: a held ring switches it on and saves the old value")
--- The CVar write and its restore change the controller config: Remap is held from before the one until after the other.
-local on, at = lastHold()
-check(on == true and at == 0, "axis: Remap is held before the CVar write")
-press("PAD2", true)
-check(W.cvars[AXIS] == "1" and #W.writes == 1, "axis: still on in the click that closed the ring")
-check(lastHold() == true, "axis: Remap still held in the click that closed the ring")
-nextFrame()
-check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 2, "axis: closing puts it back")
-on, at = lastHold()
-check(on == false and at == 2, "axis: Remap let go only after the restore write")
-W.cvars[AXIS] = "1"
-open()
-check(lastHold() == true, "axis: already on: Remap is still held while the ring aims")
-press("PAD2", true)
-nextFrame()
-check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == nil and #W.writes == 2 and lastHold() == false, "axis: already on: neither saved nor written, Remap let go")
--- A fight: the keys on at its start when a cell holds a ring (heals on D-pad right), before Remap's combat apply, Remap
--- not held; no CVar write in combat; put back when it ends, or at the close of a held ring still open then.
-W.cvars[AXIS] = "0"
 local held = #holds
-ns.Fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 3 and #holds == held, "combat start: a ring on a cell: the keys on once, Remap not held")
-check(applies[#applies][1] == "combat" and applies[#applies][2] == 3, "combat start: Remap's combat apply comes after the write")
+ns.Fire("FCT_READY")
+check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 1, "axis: a ring on a cell: the keys stand on, the old value saved")
+check(holds[held + 1][1] == true and holds[held + 1][2] == 0 and holds[#holds][1] == false and holds[#holds][2] == 1, "axis: Remap held around the write, then let go")
+ns.Fire("FCT_READY")
+check(#W.writes == 1 and lastHold() == false, "axis: already on: nothing written")
 open()
-aim(90)
-press("PADRSTICKRIGHT", true)
-aim(0, 0)
-check(press("PADRSTICKRIGHT", false) == "spell 639" and not ring.shown, "combat: a held ring opened in the fight uses the keys")
+local _, _, stillOpen = lastHold()
+check(ring.shown and lastHold() == true and #W.writes == 1 and stillOpen(), "axis: a ring opens with the keys on: nothing written, Remap held while it aims")
+check(fire() == "spell 639" and not ring.shown, "axis: the stick let go fires")
 press("PADDRIGHT", false)
 nextFrame()
+check(W.cvars[AXIS] == "1" and #W.writes == 1 and lastHold() == false and not stillOpen(), "axis: closed: the keys stay on, Remap let go")
+-- The case seen in game: a modifier the layout moves (L1 as the right modifier, PADRTRIGGER) held as the ring opens.
+ns.Remap.Outputs = function() return { L1 = "PADRTRIGGER", L2 = "PADLTRIGGER", R1 = "PADLSHOULDER" } end
+IsKeyDown = function(k) return k == "PADRTRIGGER" end
 open()
-press("PAD2", true)
+check(fire() == "spell 639" and not ring.shown and #W.writes == 1, "moved: L1 held: the keys already on, the stick let go fires")
+press("PADDRIGHT", false)
 nextFrame()
-check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 3 and #holds == held, "combat: a held ring's open and close write nothing, Remap untouched")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
-check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 4, "axis: put back after the fight")
-check(holds[held + 1] and holds[held + 1][1] == true and holds[held + 1][2] == 3 and holds[#holds][1] == false and holds[#holds][2] == 4, "axis: the restore after the fight holds Remap around its write")
+-- A fight: already on at its start, still on after it.
 ns.Fire("PLAYER_REGEN_DISABLED")
 W.combat = true
+check(W.cvars[AXIS] == "1" and #W.writes == 1 and applies[#applies][1] == "combat", "combat start: the keys already on, nothing written")
 open()
+check(fire() == "spell 639" and not ring.shown, "combat: a held ring opened in the fight uses the keys")
+press("PADDRIGHT", false)
+nextFrame()
 W.combat = false
 ns.Fire("PLAYER_REGEN_ENABLED")
-check(ring.shown and W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0", "combat end with a held ring open: the restore waits")
-press("PAD2", true)
+check(W.cvars[AXIS] == "1" and #W.writes == 1, "combat end: still on, a ring on a cell")
+-- No ring on a cell any more: put back, once a moved button held then is released (its release would come as another key).
+cells(false)
+check(W.cvars[AXIS] == "1" and #tickers == 1 and not tickers[1].cancelled, "no ring on a cell, L1 held: the restore waits")
+tickers[1].fn()
+check(W.cvars[AXIS] == "1" and not tickers[1].cancelled, "L1 still held: still waiting")
+IsKeyDown = function() return false end
+tickers[1].fn()
+check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 2 and tickers[1].cancelled and lastHold() == false, "released: put back, then Remap let go")
+-- A ring back on a cell with L1 held: on only after its release. A ring opened meanwhile fires on its button.
+IsKeyDown = function(k) return k == "PADRTRIGGER" end
+cells(true)
+check(W.cvars[AXIS] == "0" and #W.writes == 2 and #tickers == 2, "a ring back on a cell, L1 held: the keys wait")
+open()
+check(ring.shown and W.cvars[AXIS] == "0" and lastHold() == true, "opened meanwhile: the keys stay off, Remap held")
+aim(90)
+check(press("PADDRIGHT", false) == "spell 639" and not ring.shown, "opened meanwhile: the button's release fires")
 nextFrame()
-check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 6, "combat end: put back at the ring's close")
+IsKeyDown = function() return false end
+tickers[2].fn()
+check(W.cvars[AXIS] == "1" and #W.writes == 3 and tickers[2].cancelled and lastHold() == false, "released: the keys stand on")
+ns.Remap.Outputs = nil
+-- A held button on its native key (L2 as the left modifier) doesn't hold them off.
+cells(false)
+IsKeyDown = function(k) return k == "PADLTRIGGER" end
+ns.Remap.Outputs = function() return { L1 = "PADRTRIGGER", L2 = "PADLTRIGGER", R1 = "PADLSHOULDER" } end
+cells(true)
+check(W.cvars[AXIS] == "1" and #W.writes == 5, "moved: a held button on its native key leaves the keys on")
+ns.Remap.Outputs, IsKeyDown = nil, function() return false end
+-- The Gamepad UI off (a keyboard session): put back, and nothing at combat start; on again: on.
+ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 0)
+nextFrame()
+check(W.cvars[AXIS] == "0" and #W.writes == 6, "Gamepad UI off: put back")
+ns.Fire("PLAYER_REGEN_DISABLED")
+W.combat = true
+check(W.cvars[AXIS] == "0" and #W.writes == 6, "Gamepad UI off: no stick keys for the fight")
+W.combat = false
+ns.Fire("PLAYER_REGEN_ENABLED")
+ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1)
+nextFrame()
+check(W.cvars[AXIS] == "1" and #W.writes == 7, "Gamepad UI on: the keys stand on again")
 -- No ring on any cell: nothing written at combat start, nor by a held ring opened in the fight (from elsewhere).
-local dr, fb = ns.Face.CellEntry("DR", "T"), ns.Face.CellEntry("FB", "T")
-assert(ns.Face.SetCellEntry("DR", "T", nil) and ns.Face.SetCellEntry("FB", "T", nil))
+cells(false)
 ns.Fire("PLAYER_REGEN_DISABLED")
 W.combat = true
-check(W.cvars[AXIS] == "0" and #W.writes == 6, "combat start: no ring on a cell, nothing written")
+check(W.cvars[AXIS] == "0" and #W.writes == 8, "combat start: no ring on a cell, nothing written")
 secure(ring.RunAttribute, ring, "_open", heals.id, "hold")
-check(ring.shown and W.cvars[AXIS] == "0" and #W.writes == 6, "combat: keys off, a held ring opened in the fight writes nothing")
+check(ring.shown and W.cvars[AXIS] == "0" and #W.writes == 8, "combat: keys off, a held ring opened in the fight writes nothing")
 secure(ring.RunAttribute, ring, "_close")
 nextFrame()
 W.combat = false
 ns.Fire("PLAYER_REGEN_ENABLED")
 nextFrame()
-check(W.cvars[AXIS] == "0" and #W.writes == 6, "combat end: nothing to put back")
-assert(ns.Face.SetCellEntry("DR", "T", dr) and ns.Face.SetCellEntry("FB", "T", fb))
--- The checks below count on from the first fight's writes.
-W.writes = { "", "", "", "" }
+check(W.cvars[AXIS] == "0" and #W.writes == 8, "combat end: nothing to put back")
+-- After a /reload mid-ring a value is left saved: kept while a ring is on a cell, put back once none is or at login.
+W.writes = {}
+ns.db.ringAxisSaved, W.cvars[AXIS] = "0", "1"
+cells(true)
+ns.Fire("FCT_READY")
+check(W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 0, "axis: a value left saved, a ring on a cell: still on, the player's value kept")
+cells(false)
+check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 1, "axis: put back once no ring is on a cell")
 ns.db.ringAxisSaved, W.cvars[AXIS] = "0", "1"
 ns.Fire("FCT_READY")
-check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 5, "axis: a value left saved (a /reload mid-ring) is put back at login")
+check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 2, "axis: a value left saved, no ring on a cell: put back at login")
 ns.db.ringAxisSaved = "0"
 ns.Fire("FCT_READY")
-check(ns.db.ringAxisSaved == nil and #W.writes == 5, "axis: at login, already the saved value: cleared, not written")
+check(ns.db.ringAxisSaved == nil and #W.writes == 2, "axis: at login, already the saved value: cleared, not written")
+-- A failed write: the ring still opens and A fires.
 local setCVar = SetCVar
 SetCVar = function() error("blocked") end
+cells(true)
 open()
 aim(90)
 check(ring.shown and W.cvars[AXIS] == "0" and press("PAD1", true) == nil and press("PAD1", false) == "spell 639", "axis: a failed write: the ring opens and A still fires")
 nextFrame()
-check(ns.db.ringAxisSaved == nil and #W.writes == 5, "axis: after a failed write nothing is left to put back")
+cells(false)
 SetCVar = setCVar
-
--- The keys and Remap's hold follow ps-mode, not the frame's show: a held ring opened over a touch ring already up, a
--- touch ring opened over a held one.
-nextFrame()
-W.cvars[AXIS], W.writes = "0", {}
-secure(ring.RunAttribute, ring, "_open", heals.id, "touch")
-check(ring.shown and W.cvars[AXIS] == "0" and lastHold() == false, "mode: a touch ring: keys off, Remap free")
-open()
-local _, _, stillOpen = lastHold()
-check(ring.attrs["ps-mode"] == "hold" and W.cvars[AXIS] == "1" and lastHold() == true, "mode: a held ring over the open touch ring: keys on, Remap held")
-check(type(stillOpen) == "function" and stillOpen(), "mode: Remap's failsafe is passed a check that sees the ring open")
-secure(ring.RunAttribute, ring, "_open", heals.id, "touch")
-check(ring.shown and W.cvars[AXIS] == "1" and lastHold() == true and stillOpen(), "mode: a touch ring over the held one: put back next frame")
-nextFrame()
-check(ring.shown and W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and lastHold() == false and not stillOpen(), "mode: then keys off and Remap let go, the touch ring still up")
-secure(ring.RunAttribute, ring, "_close")
--- Opened before the fight, closed in it: the keys stay on and Remap held until it ends.
-open()
-W.combat = true
-press("PAD2", true)
-nextFrame()
-check(W.cvars[AXIS] == "1" and lastHold() == true and stillOpen(), "combat: closed in combat, the keys on: Remap still held")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
-on, at = lastHold()
-check(W.cvars[AXIS] == "0" and on == false and at == #W.writes, "combat: after the fight put back, then Remap let go")
+check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 2, "axis: after a failed write nothing is left to put back")
 
 -- A temp value first (never saved: nothing to put back after a crash), read back.
 local temps = {}
@@ -961,96 +1023,47 @@ C_CVar = { SetTempCVar = function(k, v) temps[k] = v end, RemoveTempCVar = funct
 local getCVar = GetCVar
 GetCVar = function(k) return temps[k] or W.cvars[k] end
 W.writes = {}
-open()
-check(GetCVar(AXIS) == "1" and temps[AXIS] == "1" and #W.writes == 0 and ns.db.ringAxisSaved == nil and lastHold() == true, "temp: on as a temp value, nothing written or saved, Remap held")
-press("PAD2", true)
-nextFrame()
-check(temps[AXIS] == nil and GetCVar(AXIS) == "0" and W.cvars[AXIS] == "0" and #W.writes == 2 and lastHold() == false, "temp: the close removes it, flips the saved value and back (the controller refreshes), then Remap let go")
+cells(true)
+check(GetCVar(AXIS) == "1" and temps[AXIS] == "1" and #W.writes == 0 and ns.db.ringAxisSaved == nil and lastHold() == false, "temp: on as a temp value, nothing written or saved")
+cells(false)
+check(temps[AXIS] == nil and GetCVar(AXIS) == "0" and W.cvars[AXIS] == "0" and #W.writes == 2 and lastHold() == false, "temp: put back: removed, the saved value flipped and back (the controller refreshes)")
+check(holds[#holds - 1][1] == true and holds[#holds - 1][2] == 0 and holds[#holds][2] == 2, "temp: Remap held before the flips, let go after")
 -- A client that takes the call but doesn't apply it: removed again, the saved write instead.
 local removed
 C_CVar = { SetTempCVar = function() end, RemoveTempCVar = function(k) removed = k end }
 W.writes = {}
-open()
+cells(true)
 check(removed == AXIS and W.cvars[AXIS] == "1" and ns.db.ringAxisSaved == "0" and #W.writes == 1, "temp: not read back: removed, the saved write instead")
-press("PAD2", true)
-nextFrame()
+cells(false)
 check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil and #W.writes == 2, "temp: then put back as before")
 C_CVar, GetCVar = nil, getCVar
+cells(true)
 
--- A button the layout moves (L1 as the right modifier, PADRTRIGGER) held as the ring opens: no CVar change, which would
--- drop our config under it, so its release comes as the key it went down as. A still fires.
-ns.Remap.Outputs = function() return { L1 = "PADRTRIGGER", L2 = "PADLTRIGGER", R1 = "PADLSHOULDER" } end
-IsKeyDown = function(k) return k == "PADRTRIGGER" end
-W.cvars[AXIS], W.writes = "0", {}
+-- Remap's hold follows ps-mode, not the frame's show: a held ring opened over a touch ring already up, a touch ring
+-- opened over a held one. A touch ring leaves the keys alone.
+W.writes = {}
+secure(ring.RunAttribute, ring, "_open", heals.id, "touch")
+check(ring.shown and W.cvars[AXIS] == "1" and #W.writes == 0 and lastHold() == false, "mode: a touch ring: keys untouched, Remap free")
 open()
-check(ring.shown and W.cvars[AXIS] == "0" and #W.writes == 0 and ns.db.ringAxisSaved == nil and lastHold() == true, "moved: L1 held as the right modifier: the keys stay off, Remap held")
-aim(90)
-check(press("PAD1", true) == nil and press("PAD1", false) == "spell 639", "moved: A fires the slot aimed at")
+_, _, stillOpen = lastHold()
+check(ring.attrs["ps-mode"] == "hold" and lastHold() == true and stillOpen(), "mode: a held ring over the open touch ring: Remap held, its failsafe sees the ring open")
+secure(ring.RunAttribute, ring, "_open", heals.id, "touch")
 nextFrame()
-check(#W.writes == 0 and W.cvars[AXIS] == "0" and lastHold() == false, "moved: nothing to put back, Remap let go")
-IsKeyDown = function(k) return k == "PADLTRIGGER" end
+check(ring.shown and W.cvars[AXIS] == "1" and #W.writes == 0 and lastHold() == false and not stillOpen(), "mode: a touch ring over the held one: Remap let go next frame, the keys on")
+secure(ring.RunAttribute, ring, "_close")
+-- Opened before the fight, closed in it: Remap held until it ends.
 open()
-check(W.cvars[AXIS] == "1" and #W.writes == 1, "moved: a held button on its native key (L2 as the left modifier) leaves the keys on")
+W.combat = true
 press("PAD2", true)
 nextFrame()
-check(W.cvars[AXIS] == "0" and lastHold() == false, "moved: then put back as before")
-ns.Remap.Outputs, IsKeyDown = nil, function() return false end
+check(lastHold() == true and stillOpen(), "combat: closed in combat: Remap still held")
+W.combat = false
+ns.Fire("PLAYER_REGEN_ENABLED")
+check(W.cvars[AXIS] == "1" and lastHold() == false, "combat: after the fight Remap let go, the keys on")
 
 do
-	-- A moved button still held as the ring closes: the restore waits for its release (a 0.1 s ticker), Remap held
-	-- meanwhile; combat starting cancels the wait and lets Remap go.
-	local tickers = {}
-	local newTicker = C_Timer.NewTicker
-	C_Timer.NewTicker = function(_, fn)
-		local t = { fn = fn }
-		function t:Cancel() self.cancelled = true end
-		tickers[#tickers + 1] = t
-		return t
-	end
-	local MOVED = function() return { L1 = "PADRTRIGGER", L2 = "PADLTRIGGER", R1 = "PADLSHOULDER" } end
-	W.cvars[AXIS], W.writes = "0", {}
-	open()
-	ns.Remap.Outputs, IsKeyDown = MOVED, function(k) return k == "PADRTRIGGER" end
-	press("PAD2", true)
-	nextFrame()
-	local _, _, stillWaiting = lastHold()
-	check(W.cvars[AXIS] == "1" and #W.writes == 1 and lastHold() == true and #tickers == 1 and stillWaiting(), "moved at the close: the keys stay on, Remap held, the restore waits")
-	tickers[1].fn()
-	check(W.cvars[AXIS] == "1" and not tickers[1].cancelled, "moved still held: still waiting")
-	IsKeyDown = function() return false end
-	tickers[1].fn()
-	check(W.cvars[AXIS] == "0" and #W.writes == 2 and tickers[1].cancelled and lastHold() == false, "released: put back, then Remap let go")
-	open()
-	IsKeyDown = function(k) return k == "PADRTRIGGER" end
-	press("PAD2", true)
-	nextFrame()
-	ns.Fire("PLAYER_REGEN_DISABLED")
-	W.combat = true
-	check(tickers[2].cancelled and W.cvars[AXIS] == "1" and lastHold() == false and applies[#applies][3] == false, "combat start: the wait cancelled, the keys on for the fight, Remap let go before the apply")
-	W.combat = false
-	IsKeyDown = function() return false end
-	ns.Fire("PLAYER_REGEN_ENABLED")
-	check(W.cvars[AXIS] == "0" and lastHold() == false, "after the fight: put back")
-	ns.Remap.Outputs = nil
-	C_Timer.NewTicker = newTicker
-
-	-- The temp value's flips after a fight hold Remap, so it settles once and doesn't take them for another addon's.
-	local tempOn = {}
-	C_CVar = { SetTempCVar = function(k, v) tempOn[k] = v end, RemoveTempCVar = function(k) tempOn[k] = nil end }
-	local plainGetCVar = GetCVar
-	GetCVar = function(k) return tempOn[k] or W.cvars[k] end
-	W.cvars[AXIS], W.writes = "0", {}
-	ns.Fire("PLAYER_REGEN_DISABLED")
-	W.combat = true
-	local before = #holds
-	W.combat = false
-	ns.Fire("PLAYER_REGEN_ENABLED")
-	check(holds[before + 1] and holds[before + 1][1] == true and holds[before + 1][2] == 0 and holds[#holds][1] == false and holds[#holds][2] == 2, "temp after a fight: Remap held before the flips, let go after")
-	C_CVar, GetCVar = nil, plainGetCVar
-
 	-- A Toggle ring left up at the pull closes, and Remap is let go before its combat apply: our config for the fight.
 	assert(Rings.SetShow(heals.id, "toggle"))
-	W.cvars[AXIS], W.writes = "0", {}
 	open()
 	press("PADDRIGHT", false)
 	check(ring.shown and ring.attrs["ps-mode"] == "hold" and lastHold() == true, "toggle up: Remap held")
@@ -1060,19 +1073,7 @@ do
 	nextFrame()
 	W.combat = false
 	ns.Fire("PLAYER_REGEN_ENABLED")
-	check(W.cvars[AXIS] == "0" and ns.db.ringAxisSaved == nil, "toggle up at the pull: put back after the fight")
 	assert(Rings.SetShow(heals.id, "hold"))
-
-	-- The Gamepad UI off (a keyboard session) with a ring saved on a cell: no CVar written at combat start.
-	ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 0)
-	W.cvars[AXIS], W.writes = "0", {}
-	ns.Fire("PLAYER_REGEN_DISABLED")
-	W.combat = true
-	check(W.cvars[AXIS] == "0" and #W.writes == 0, "Gamepad UI off: no stick keys for the fight")
-	W.combat = false
-	ns.Fire("PLAYER_REGEN_ENABLED")
-	ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1)
-	nextFrame()
 
 	-- Standing down closes an open held ring: the panel taking the pad (the header's apply), a Blizzard window taking it.
 	open()
@@ -1084,7 +1085,7 @@ do
 	ns.Fire("FCT_PAD_FREE", false)
 	check(not ring.shown and not next(W.prio), "a window takes the pad: the held ring closed")
 	nextFrame()
-	check(W.cvars[AXIS] == "0" and lastHold() == false, "stand-down: keys put back, Remap let go")
+	check(W.cvars[AXIS] == "1" and lastHold() == false, "stand-down: Remap let go, the keys still on (a ring on a cell)")
 
 	-- One held ring at a time: a second ring's button pressed with the first open closes it first, and the first
 	-- button's release fires nothing in the second.
@@ -1113,12 +1114,14 @@ local function takes(key) return shield.scripts.OnGamePadButtonDown(shield, key)
 check(shield.padButtons and shield.strata == "FULLSCREEN_DIALOG" and not shield.mouse and not shield.shown, "shield: set up out of combat, above the flyouts, no mouse, down")
 check(takes("PADRSTICKUP") and takes("PADRSTICKLEFT") and takes("PADLSTICKDOWN") and takes("PADLSTICKRIGHT"), "shield: takes both sticks' direction keys")
 check(not (takes("PAD1") or takes("PAD2") or takes("PADRSTICK") or takes("PADDRIGHT") or takes("PADLTRIGGER")), "shield: hands A, B, the stick presses and every other button on")
-W.cvars[AXIS] = "0"
+cells(false)
 flyout:Show()
 check(not shield.shown, "shield: a flyout open, the keys off: down")
+cells(true)
+check(shield.shown, "shield: the keys standing on with a flyout open: up")
 ns.Fire("PLAYER_REGEN_DISABLED")
 W.combat = true
-check(shield.shown, "shield: the fight turned the keys on with a flyout open: up")
+check(shield.shown, "shield: in the fight: up")
 flyout:Hide()
 check(not shield.shown, "shield: the flyout closed: down")
 flyout:Show()
@@ -1130,8 +1133,10 @@ nextFrame()
 check(shield.shown, "shield: our ring closed, the flyout still open: up")
 W.combat = false
 ns.Fire("PLAYER_REGEN_ENABLED")
-check(W.cvars[AXIS] == "0" and not shield.shown, "shield: the fight over, the keys back: down")
+cells(false)
+check(W.cvars[AXIS] == "0" and not shield.shown, "shield: no ring on a cell, the keys back: down")
 W.cvars[AXIS] = "1"
+cells(true)
 ns.Fire("PLAYER_REGEN_DISABLED")
 W.combat = true
 check(not shield.shown, "shield: the player's own keys on: down, the flyout as the player has it")
@@ -1156,6 +1161,7 @@ ns.commands.shieldtest()
 check(logged("out of combat only") and not shield.shown, "shieldtest: refused in combat")
 W.combat = false
 ns.Fire("PLAYER_REGEN_ENABLED")
+flyout:Hide()
 ns.commands.shieldtest()
 check(shield.shown and witness.shown and logged("for 5 seconds"), "shieldtest: out of combat, both up with no flyout needed")
 check(not takes("PAD1") and takes("PADRSTICKUP"), "shieldtest: A handed on, a stick key kept")
@@ -1169,6 +1175,7 @@ check(logged("PAD1 was kept") and logged("no stick key came"), "shieldtest: A no
 ns.commands.shieldtest()
 nextFrame()
 check(logged("no button press seen"), "shieldtest: nothing pressed: nothing settled, checked again in the next fight")
+flyout:Show()
 ns.Fire("PLAYER_REGEN_DISABLED")
 W.combat = true
 check(shield.shown, "witness: unsettled again, the shield back up in the fight")
@@ -1306,7 +1313,7 @@ reached = sticksFrame({ Left = true, Right = true })
 check(reached.Movement and not reached.Camera, "running as the ring opens: Movement goes on")
 press("PAD2", true)
 nextFrame()
-check(W.cvars[AXIS] == "0", "closed: the CVar put back")
+check(W.cvars[AXIS] == "1", "closed: the keys stay on, a ring on a cell")
 -- A left-stick ring: Movement is swallowed, Camera goes on; a raw Right reaching block is harmless.
 assert(Rings.SetStick(heals.id, "left"))
 open()
@@ -1528,7 +1535,7 @@ nextFrame()
 W.combat = true
 local writes = #W.writes
 check(click(touch, true) == nil and ring.shown and ring.attrs["ps-mode"] == "touch", "touch: a tap opens")
-check(W.cvars.GamePadStickAxisButtons == "0" and #W.writes == writes and lastHold() == false, "touch: a touch ring leaves GamePadStickAxisButtons and Remap alone")
+check(W.cvars.GamePadStickAxisButtons == "1" and #W.writes == writes and lastHold() == false, "touch: a touch ring leaves GamePadStickAxisButtons and Remap alone")
 local slot1 = frames.ForeverControllerTweaksRingSlot1
 check(click(slot1, false) == "spell 133" and not ring.shown, "touch: a slot tap fires and closes")
 click(touch, true)
@@ -1665,6 +1672,42 @@ do
 	check(not ns.Face.CellEntry("DU", "T").healerMiddle and dpad.attrs["ps-ring-top-1"] == hid, "yourself: Cancel clears it, the plain healer ring")
 end
 
+-- After a cast: Stay open makes the healer ring a Toggle ring with stay: a press opens it, every cast fires and it
+-- stays, aimed back at the middle; the button again or B closes it. Close (the default) is the Hold ring above.
+do
+	check(ring.attrs[hp .. "o"] == nil and Rings.Healer(hid).show == "hold" and not ns.Face.CellEntry("DU", "T").healerStay, "healer stay: off by default, a Hold ring")
+	check(select(2, ns.Face.SetHealerStay("DD", "T", true)) == "Healer mode is off on this button.", "healer stay: only on a button in Healer mode")
+	W.combat = true
+	check(select(2, ns.Face.SetHealerStay("DU", "T", true)) == "out of combat only", "healer stay: switched out of combat only")
+	W.combat = false
+	assert(ns.Face.SetHealerStay("DU", "T", true))
+	local tid = hid .. "_stay"
+	check(ns.Face.CellEntry("DU", "T").healerStay and dpad.attrs["ps-ring-top-1"] == tid and ring.attrs["r" .. tid .. "h"] == "toggle" and ring.attrs["r" .. tid .. "o"] == true and Rings.Healer(tid).stay, "healer stay: the binding's own Toggle ring with stay")
+	W.combat = true
+	aim(0, 0)
+	press("PADDUP", true)
+	check(press("PADDUP", false) == nil and ring.shown and ring.attrs["ps-ring"] == tid, "healer stay: a press opens it and it stays")
+	aim(STEP)
+	press("PADRSTICKRIGHT", true)
+	aim(0, 0)
+	check(press("PADRSTICKRIGHT", false) == "spell 133" and frames.ForeverControllerTweaksRingKey.attrs.unit == "party1" and ring.shown, "healer stay: the stick let go casts on Party 1, the ring stays")
+	check(press("PAD1", true) == nil and press("PAD1", false) == nil and ring.shown, "healer stay: A centred with Cancel casts nothing, the ring stays")
+	aim(0)
+	check(press("PAD1", true) == nil and press("PAD1", false) == "spell 133" and frames.ForeverControllerTweaksRingKey.attrs.unit == "player" and ring.shown, "healer stay: A casts on You, the ring stays")
+	aim(0, 0)
+	check(click(frames.ForeverControllerTweaksRingSlot4, false) == "spell 133" and ring.shown, "healer stay: a click casts on Party 3, the ring stays")
+	check(click(frames.ForeverControllerTweaksRingSlot6, false) == false and ring.shown, "healer stay: a hostile Target clicked casts nothing, the ring stays")
+	press("PADDUP", true)
+	check(not ring.shown, "healer stay: the button again closes it")
+	press("PADDUP", false)
+	press("PADDUP", true)
+	press("PADDUP", false)
+	check(ring.shown and press("PAD2", true) == nil and not ring.shown, "healer stay: B closes it")
+	W.combat = false
+	assert(ns.Face.SetHealerStay("DU", "T", false))
+	check(not ns.Face.CellEntry("DU", "T").healerStay and dpad.attrs["ps-ring-top-1"] == hid, "healer stay: Close, the plain Hold ring")
+end
+
 -- Off: the copy goes, the cell is native again; a routed entry keeps its action.
 assert(ns.Face.SetHealer("DU", "T", false))
 check(ns.Face.CellEntry("DU", "T") == nil and dpad.attrs["ps-ring-top-1"] == nil and storage[183], "healer off: the copy is dropped, the slot fires natively again")
@@ -1698,14 +1741,16 @@ assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
 check(dpad.attrs["ps-ring-top-1"] == "hspell635_last" and stored().specs[2] == "last" and stored().specs[1] == "on", "spec: spec 2 has its own flag and Last target")
 assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
 check(dpad.attrs["ps-ring-top-1"] == "hspell635_self" and stored().specs[2] == "on" and stored().middles[2] == "self" and stored().middles[1] == nil, "spec: Yourself in spec 2, beside its on flag")
+assert(ns.Face.SetHealerStay("DU", "T", true))
+check(dpad.attrs["ps-ring-top-1"] == "hspell635_self_stay" and ns.Face.CellEntry("DU", "T").healerStay and stored().stays[2] == true and stored().stays[1] == nil, "spec: Stay open in spec 2 only")
 specTo(1)
-check(dpad.attrs["ps-ring-top-1"] == "hspell635", "spec: spec 1 keeps Cancel")
+check(dpad.attrs["ps-ring-top-1"] == "hspell635" and not ns.Face.CellEntry("DU", "T").healerStay, "spec: spec 1 keeps Cancel and Close")
 specTo(2)
 assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
-check(stored().specs[2] == "last" and stored().middles == nil, "spec: Last target again drops Yourself")
+check(stored().specs[2] == "last" and stored().middles == nil and dpad.attrs["ps-ring-top-1"] == "hspell635_last_stay", "spec: Last target again drops Yourself, Stay open kept")
 assert(ns.Face.SetHealerMiddle("DU", "T", "self"))
 assert(ns.Face.SetHealer("DU", "T", false, 1))
-check(stored().specs[2] == nil and stored().middles == nil and stored().specs[1] == "on", "spec: Healer mode off drops its Yourself")
+check(stored().specs[2] == nil and stored().middles == nil and stored().stays == nil and stored().specs[1] == "on", "spec: Healer mode off drops its Yourself and Stay open")
 assert(ns.Face.SetHealer("DU", "T", true, 1))
 assert(ns.Face.SetHealerMiddle("DU", "T", "last"))
 specTo(1)
@@ -1739,15 +1784,17 @@ ns.Fire("FCT_LAYOUT_CHANGED", "layout")
 assert(ns.Face.SetCellEntry("FB", "T", Actions.Find("spell:133")))
 assert(ns.Face.SetHealer("FB", "T", true))
 check(ns.Face.CellEntry("FB", "T").healer and router.attrs["ps-ring-top"] == hid, "healer: a routed spell cell opens the ring")
--- The only held ring on a cell is a Healer mode binding: the stick keys go on for a fight all the same.
+-- The only held ring on a cell is a Healer mode binding: the stick keys go on for a fight, and stay on, all the same.
 W.cvars.GamePadStickAxisButtons, W.writes = "0", {}
 ns.Fire("PLAYER_REGEN_DISABLED")
 check(W.cvars.GamePadStickAxisButtons == "1" and #W.writes == 1, "healer: a fight starts with the stick keys on")
 ns.Fire("PLAYER_REGEN_ENABLED")
-check(W.cvars.GamePadStickAxisButtons == "0" and #W.writes == 2, "healer: put back when it ends")
+check(W.cvars.GamePadStickAxisButtons == "1" and #W.writes == 1, "healer: still on after it, a Healer mode binding on a cell")
 assert(ns.Face.SetHealerMiddle("FB", "T", "last"))
+assert(ns.Face.SetHealerStay("FB", "T", true))
+check(ns.Face.CellEntry("FB", "T").healerStay == true and router.attrs["ps-ring-top"] == hid .. "_last_stay", "healer stay: a routed cell's own flag")
 assert(ns.Face.SetHealer("FB", "T", false))
-check(ns.Face.CellEntry("FB", "T").healerLast == nil, "healer off: Last target goes with it")
+check(ns.Face.CellEntry("FB", "T").healerLast == nil and ns.Face.CellEntry("FB", "T").healerStay == nil, "healer off: Last target and Stay open go with it")
 check(ns.Face.CellEntry("FB", "T").id == "spell:133" and not ns.Face.CellEntry("FB", "T").healer and router.attrs["ps-ring-top"] == nil, "healer off: a routed cell keeps its spell")
 assert(ns.Face.SetCellEntry("FB", "T", ringEntry))
 GamepadActionBarBindingUtil = nil
@@ -2055,13 +2102,13 @@ check(select(2, Rings.New()):find("most there can be", 1, true), "rings: at most
 -- Repair: bad rings, ids, names, counts, icons and slots, and bindings to rings that are gone.
 local db = {
 	rings = { nextId = "x", list = {
-		[1] = { id = 1, name = "  Heals  ", count = 99, stay = true, slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} } } },
-		[2] = { id = 1, name = "dup" }, [3] = "junk", x = { id = 5 }, [4] = { id = 7, icon = {}, slots = "no", stick = "up", show = "press", style = "round", middle = "first", stay = "yes" },
+		[1] = { id = 1, name = "  Heals  ", count = 99, stay = true, cast = "button", slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} } } },
+		[2] = { id = 1, name = "dup" }, [3] = "junk", x = { id = 5 }, [4] = { id = 7, icon = {}, slots = "no", stick = "up", show = "press", style = "round", middle = "first", stay = "yes", cast = "stick" },
 	} },
 	ringMarker = "yes",
 	chars = {
 		["Player-0-Bob"] = { cells = { dev = { FB = { T = { id = "ring:9" }, L = { id = "spell:133" } } } }, touch = { bars = { left = { [1] = { T = { id = "ring:7" } } } } }, ringLast = { [1] = { 1, "spell:133" }, [9] = { 1, "spell:1" }, hspell133 = { 2, "spell:133" }, [7] = "bad", x = { 1, "a" }, [2] = { 0.5, "spell:1" } } },
-		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true, healerMiddle = "self", specs = { [1] = "on", [2] = "last", [3] = "x", s = "on" }, middles = { [1] = "self", [2] = "self", [3] = "self", x = "on" } }, B = { id = "spell:133", native = true, healer = true, healerMiddle = "self", specs = { [1] = "on" }, middles = { [2] = "self" } }, L = { id = "spell:133", healerLast = true, specs = "bad" }, R = { id = "spell:133", healer = true, healerLast = 1 } } } } },
+		["Player-0-Cy"] = { ringLast = 5, cells = { dev = { DU = { T = { id = "spell:133", healer = true, healerLast = true, healerMiddle = "self", specs = { [1] = "on", [2] = "last", [3] = "x", s = "on" }, middles = { [1] = "self", [2] = "self", [3] = "self", x = "on" } }, B = { id = "spell:133", native = true, healer = true, healerMiddle = "self", specs = { [1] = "on" }, middles = { [2] = "self" } }, L = { id = "spell:133", healerLast = true, specs = "bad", healerStay = true, stays = { [1] = true } }, R = { id = "spell:133", healer = true, healerLast = 1, healerStay = 1 }, DD = { id = "spell:133", native = true, healer = true, healerStay = true, specs = { [1] = "on", [2] = "last" }, stays = { [1] = true, [2] = "yes", [3] = true } }, DL = { id = "spell:133", native = true, healer = true, specs = { [1] = "on" }, stays = "bad" } } } } },
 	},
 }
 local fixes = {}
@@ -2074,8 +2121,11 @@ check(list[1].show == "toggle" and list[2].show == "toggle", "repair: a missing 
 check(list[1].style == "full" and list[2].style == "full", "repair: a missing or unknown Style is Full")
 check(list[1].middle == "cancel" and list[2].middle == "cancel", "repair: a missing or unknown Middle is Cancel")
 check(list[1].stay == true and list[2].stay == nil, "repair: After a pick is Stay open (true) or Close (nil)")
+check(list[1].cast == "button" and list[2].cast == nil, "repair: Cast on is Button release (\"button\") or Stick release (nil)")
 local bobLast = db.chars["Player-0-Bob"].ringLast
 local cy = db.chars["Player-0-Cy"].cells.dev.DU
+check(cy.DD.healerStay == true and cy.L.healerStay == nil and cy.R.healerStay == nil, "repair: Stay open only true and only in Healer mode")
+check(cy.DD.stays[1] == true and cy.DD.stays[2] == nil and cy.DD.stays[3] == nil and cy.L.stays == nil and cy.DL.stays == nil, "repair: a native Stay open only true, on a native cell, beside its group's flag")
 check(db.ringMarker == nil and fixes[1] ~= nil, "repair: a bad ring marker setting is on again")
 check(cy.T.healerLast == true and cy.L.healerLast == nil and cy.R.healerLast == nil, "repair: Last target only true and only in Healer mode")
 check(cy.T.healerMiddle == nil and cy.B.healerMiddle == "self", "repair: Yourself only in Healer mode and not with Last target")
@@ -2105,6 +2155,9 @@ for i = 1, 12 do wide.rings.list[1].slots[i] = { id = "spell:" .. i } end
 Rings.Repair(wide, function() end)
 local kept = wide.rings.list[1]
 check(kept.count == 8 and kept.slots[1].id == "spell:1" and kept.slots[8].id == "spell:8" and kept.slots[9] == nil and kept.slots[12] == nil, "repair: a saved 12-slot ring keeps its first 8")
+kept.slots[2] = { id = "hold:peekmap", name = "Peek map", icon = 1 }
+Rings.Repair(wide, function(what) error("a retired action is dropped quietly: " .. what) end)
+check(kept.slots[2] == nil and kept.slots[3].id == "spell:3", "repair: a Peek map slot (until 1.5.7-beta.3) loads empty")
 
 -- The native radial's look (design/rings.md 10): its geometry, the wheel composed for every count from pieces of the
 -- 8-slot art that tile the circle once, the highlight pieces covering exactly their wedge, every mask width shipped,

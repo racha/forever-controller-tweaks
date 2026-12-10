@@ -122,18 +122,11 @@ Pressing a stick can hold actions too. **L3** has a row at the bottom of the lef
 - A stick press is taken over only while one of its bars holds an action. While one does, its empty bars do nothing. Clear every bar and it's the game's again: **L3** auto-runs and **R3** pings.
 - While nothing of yours is on a stick press, its cells show the game's own action (**Auto-run**, **Ping**) on every bar.
 - A ring set to **Dynamic** opened from a stick press aims with the other stick.
-
-### Touchpad
-
-On a PlayStation pad (DualSense, DualShock 4), the **Touchpad** row at the bottom of the right column holds actions like L3 and R3: a cell per bar, the same on every crossbar page.
-
-- It's the **right half** of the touchpad click. The left half stays the game's own.
-- The touchpad is taken over only while one of its bars holds an action; with nothing on it, it does what it did before.
-- The row shows only with PlayStation button labels.
+- The touchpad click can't hold actions: it stays the game's (Select), since the game doesn't let addons bind it.
 
 ### Auto-run on another button
 
-**Auto-run** (Movement in the action picker) can go on a back paddle without a role, **L3**, **R3** or the **Touchpad** row.
+**Auto-run** (Movement in the action picker) can go on a back paddle without a role, **L3** or **R3**.
 
 - It takes the whole button: the same on every bar, since the game runs Auto-run only from a button of its own. Pick another action on any of its bars, or clear it, and every bar is free again.
 - Face and D-pad cells show it greyed, with the reason. Touch buttons and ring slots don't offer it.
@@ -192,13 +185,15 @@ An on-screen keyboard for chat and text boxes, while the Gamepad UI is on. It op
 
 - **Typing:** the letters sit in clusters of four around the disc. Point a stick at a cluster and press the face button for the letter. Hold **L2** for Shift, **R2** for Symbols, both for more symbols. They stay on L2 and R2 whatever modifier layout you set up. The hub has Space, Send, Erase and Close, each on a face button.
 - **Suggestions** show in the tab beside the disc. **D-pad up / down** choose, **R1** inserts. A word goes in with a space, so pressing R1 again takes the next word.
-  - An empty chat box shows quick phrases for where you are and what's happening: 137 built-in lines for 31 situations plus **Always**, such as a ready check, a resurrect, a dungeon, a city or your guild.
+  - An empty chat box shows quick phrases for where you are and what's happening: 147 built-in lines for 31 situations plus **Always**, such as a ready check, a resurrect, a dungeon, a city or your guild.
   - Lines aimed at you in chat get replies (76 of them), on the right channel. 31 rules recognise 165 phrases and words, such as "inv?", "LF healer" and "ready?".
 
   - The quest you follow adds its progress, at most two lines: "Need 5 more Wolf Pelts", "Done with the quest, turning in".
+  - With the leveling guide addon's current step (RestedXP) open, quick phrases follow it: picking up or turning in a quest, flying, hearthing or heading somewhere, said in group chat when you're grouped. On a kill or collect step, the step's quest is the one the lines talk about.
   - While you type: word completion, a correction for a typo, the next word (it learns how you write), and shorthands such as lf, brb and omw.
   - Other boxes get their own list: item names in bag search, names in mail "To" and /who, nothing in number boxes.
 - **Your own quick messages:** **Quick messages** button at the top right of the Keyboard tab. The situations are on the left (**Always** shows everywhere, the number is how many lines of your own it has); **D-pad up / down** pick one, **right** goes to its lines: yours first (marked **Yours**), then the built-in ones, then **Add a line**, which you type with the keyboard; **Send** saves, **Close** cancels. On your line, **Cross** edits, **Square** deletes, **Triangle** picks it up to move. **Square** on a built-in line hides it; **Restore hidden built-in lines** brings them back. Up to 20 of your own per situation. The suggestion list beside the keyboard shows the fill-ins (such as `{target}`, your target's name) with what each gives right now; type `{` or a fill-in's first letters to narrow them, **R1** puts one in. Your lines come first in that situation's suggestions, and hidden built-in lines are left out. Reset keyboard to defaults keeps them.
+- **L1:** opens the list of channels you can speak in beside the keyboard, where the quick phrases are: Say, Party, Raid or Instance, Guild, a whisper to your target, the last person who whispered you and your focus, Yell, then your numbered channels, up to 8, each in its chat colour. **D-pad up / down** picks, **L1** again switches, **Circle** cancels. In combat, only party, raid, instance, guild and whispers can be picked.
 - **Sending chat:** **Send** puts your line out through the addon's own secure button, so the game's chat box itself is never written to. The keyboard closes, and the chat box stays open and empty; one more **Circle** closes it. Any Chat Style (Classic or IM) works. A slash command other than a channel switch stays in the box with a note.
 - **In combat** only party, raid, instance, guild and whispers can be sent. A say, yell or channel line stays in the box with a note, and you send it after the fight.
 - Nothing is ever sent for you, and nothing leaves your PC. Words are learned only from chat you send.
@@ -209,20 +204,21 @@ An on-screen keyboard for chat and text boxes, while the Gamepad UI is on. It op
 
 Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rings`. Each character has its own rings (characters are told apart by their unique game ID, not their first name); a new character starts with none. **Arrow on ring buttons** is one setting for all of them.
 
-- **New ring** adds one, up to 12. **Rename**, **Icon** (a grid of every macro icon) and **Delete** work on the selected ring.
+- **New ring** adds one, up to 12. **Triangle** opens **Rename**, **Icon** (a grid of every macro icon) and **Delete** for the selected ring; **Square** on a ring renames it too.
 - **Slots:** 4 to 8. **Cross on a slot** opens the action picker: spells (with Highest Rank), items, toys, mounts, macros, game actions and other addons' bindings.
 - **Stick:** which stick aims, per ring. **Right** (the default for a new ring), **Left**, or **Dynamic**: a ring opened from a D-pad button aims with the right stick, one opened from a face button with the left.
 - **Show:** how the ring stays up, per ring.
   - **Toggle** (the default): a press opens the ring, and it stays open until you use a slot, press its button again or press **Circle**.
   - **Hold:** the ring shows only while you hold its button.
 - **After a pick** (Toggle rings only): **Close** (the default) closes the ring when you use a slot. **Stay open** keeps it up, aimed back at the middle, so you can use another slot; **Circle**, its button again or a click outside closes it.
+- **Cast on:** **Stick release** (the default): aim at a slot and let the stick go to use it. **Button release**: the stick only aims; letting go of the button (Cross on a Toggle ring) uses the slot you aimed at last. Healer mode rings always use Stick release; touch rings are tapped.
 - **Style:** how the ring looks, per ring. **Full** (the default) is the game's radial wheel, with each slot's name. **Compact** is the small round picker the game uses for flyouts (the aura and stance picker). It opens on the crossbar button you pressed, with the ring's icon and that bar's modifier buttons in the middle; the slot you aim at gets the highlight and an arrow points at it. From a touch button it opens in the middle of the screen. Both aim the same way.
 - **Middle:** what letting go in the middle does, per ring. **Cancel** (the default): nothing. **Use last**: the slot you used last on this character fires (a Hold ring let go in the middle, or **Cross** with nothing aimed), and the buttons that open the ring show its icon. The ring's middle shows it too while nothing is aimed. Changing or emptying that slot forgets it. A Toggle ring still only opens on its button. You can also switch it from a button that opens the ring: **Triangle** on the cell in Bindings or Touch has a **Middle** row; it changes the ring itself, for every button that opens it.
-- **Using a ring:** put **Open ring** on any face, D-pad or touch cell in Bindings or Touch. In **Full** the ring looks like the game's own radial menu. Flick the stick to a slot and let the stick go to use it. Letting go of the button and the stick at the same moment uses it too.
+- **Using a ring:** put **Open ring** on any face, D-pad or touch cell in Bindings or Touch. In **Full** the ring looks like the game's own radial menu. With **Cast on: Stick release**, flick the stick to a slot and let the stick go to use it. Letting go of the button and the stick at the same moment uses it too.
   - **Toggle:** **Cross** uses the lit slot. Letting go of the button while aiming uses the slot; with nothing aimed the ring stays open, so you can still aim. **Circle**, a stick press or the ring's button again closes it without using anything.
   - **Hold:** let go of the button to use the slot you aim at. With nothing aimed, the ring just closes.
   - If the stick was already pushed when the ring opened, that slot isn't used until you centre the stick or move it off that slot.
-- While a ring is open the addon turns on the game's stick-as-buttons setting (`GamePadStickAxisButtons`) and puts your own value back when it closes. When a ring or Healer mode sits on one of your buttons, it stays on for the whole of a fight (it can't change mid-fight) and goes back after it; the game's own flyouts keep working meanwhile. If you hold a button your layout moves (say L1 as a bar modifier) when the ring opens out of combat, it stays off: the ring then fires when you let go of its button, not when you let go of the stick. The other stick works as usual meanwhile: the left stick walks and runs, the right stick moves the camera. The aiming stick is held back after release until it's centred, while you cast or channel what it fired, or for a second at most. Works in combat.
+- While a ring or Healer mode sits on one of your buttons, the addon keeps the game's stick-as-buttons setting (`GamePadStickAxisButtons`) on, in a fight and out of it, so a ring fires on the stick's let-go on any bar, L1 and R1 ones too. Your own value goes back when no button holds a ring or Healer mode any more, or when you leave the Gamepad UI. It never changes mid-fight, nor while you hold a button your layout moves (say L1 as a bar modifier): it waits for you to let go. The game's own flyouts keep working meanwhile. The other stick works as usual meanwhile: the left stick walks and runs, the right stick moves the camera. The aiming stick is held back after release until it's centred, while you cast or channel what it fired, or for a second at most. Works in combat.
 - **Arrow on ring buttons:** every button that opens a ring wears the game's small flyout arrow at its top edge (on the crossbar, in Bindings and on touch buttons); it hides while that ring is open. On by default; untick **Arrow on ring buttons** at the foot of the ring list to turn it off for all your characters.
 - **On a touch button:** a tap opens the ring, a tap on a slot uses it, a tap outside closes it.
 - **With the mouse,** as with the game's own flyouts: move the pointer over a slot of any open ring and it lights up with its tooltip; click it to use it, right-click to close the ring. On a **Hold** ring, letting go of the button with the stick centred uses the slot under the pointer; a pushed stick wins. The pointer counts once you move the mouse, so a cursor resting where the ring opens doesn't aim. Works in combat.
@@ -238,7 +234,7 @@ Any button that holds a heal can open a ring of your group instead: aim at someo
 - **Turning it on:** in **Bindings** focus the cell and press **Triangle**: **Healer mode: Off…** is the first row in More. Pick it to open the **Healer mode** window for that button, then tick **Healer mode**. In the **Touch** tab it works the same on a touch button. A green cross marks the button in Bindings, in Touch and on your crossbar.
 - **What can use it:** spells, spell groups (Highest Rank) and items. Anything else shows the row in grey, with what the button holds.
 - **A crossbar slot:** turning it on keeps the spell where it is, and the ring always casts whatever spell is on that slot. Healer mode belongs to the button, its page and your current spec: the other pages and your other spec keep their own. A damage spell on the slot casts normally; Healer mode comes back when a heal is there again. Turn it off and the slot casts on your target again.
-- **Using it:** hold the button. A small round ring opens on it, with the spell in the middle and 7 places: **You** at the top, then **Party 1** to **Party 4**, **Target** and **Focus**, clockwise. In a raid the party places are your own subgroup. Aim with the right stick on a D-pad button or a paddle, the left stick on a face button. The person you aim at gets the gold border and the game's own tooltip. Let go to cast on them; let go in the middle and nothing is cast.
+- **Using it:** hold the button (with **Stay open**: press it). A small round ring opens on it, with the spell in the middle and 7 places: **You** at the top, then **Party 1** to **Party 4**, **Target** and **Focus**, clockwise. In a raid the party places are your own subgroup. Aim with the right stick on a D-pad button or a paddle, the left stick on a face button. The person you aim at gets the gold border and the game's own tooltip. Let go to cast on them; let go in the middle and nothing is cast.
 - **Who can be picked:** anyone there who can be helped, dead allies too (for a resurrection). An empty place, a hostile target or a missing focus can't be picked, and nothing is cast there.
 - **Each place shows** the portrait, a health ring in the class colour, the role icon, and:
   - incoming heals as a teal stretch after the health;
@@ -247,13 +243,17 @@ Any button that holds a heal can open a ring of your group instead: aim at someo
   - a red pulse under 30% health;
   - a tinted glow and the type icon when they have a debuff you can dispel.
 - **The Healer mode window** shows the button's spell, and:
-  - **This button:** **Healer mode** on or off, and **Let go in the middle** (in Bindings):
+  - **This button:** **Healer mode** on or off, and **Middle**, what letting go in the middle does (in Bindings):
     - **Cancel** (the default): nothing is cast.
     - **Last target:** casts on the place you last healed with that button (it remembers the place, like Party 2, not the person). If that unit can't be helped now, nothing is cast.
     - **Yourself:** casts on you.
 
     While you hold the ring with the stick in the middle, that place lights up with its tooltip. **Cross** with nothing aimed does the same. Per button and per character.
-  - **All Healer mode buttons:** **Show the name of who you aim at**. Under the ring, the name of the person you aim at (or who letting go in the middle casts on) shows in their class colour. On by default; for every Healer mode button of this character.
+
+    **After a cast** (in Bindings):
+    - **Close** (the default): the ring shows while you hold the button.
+    - **Stay open:** a press opens the ring and it stays after each cast, aimed back at the middle. **Circle**, the button again or a click outside closes it.
+  - **All Healer mode buttons:** **Show the name of who you aim at**. Under the ring, the name of the person you aim at (or who letting go in the middle casts on) shows in their class colour; near the bottom of the screen it shows above the ring. On by default; for every Healer mode button of this character.
 
   The D-pad, **Cross** and **Circle** work as in the settings tabs; **Circle** closes it. The mouse works too.
 - **Touch:** a tap opens the ring, a tap on a place casts there.
@@ -314,7 +314,7 @@ Small conveniences, on the **Tweaks** tab (the one before Settings). **Each one 
 - **Fast loot:** takes all loot at once. Bind-on-pickup items still ask; with full bags only coins are taken.
 - **Pass on unusable rolls:** passes on armour or weapons your class can never use. When it's unsure, you roll.
 - **Upgrade arrows:** a green arrow on gear with a higher item level than what you wear there, in your bags, the loot window and loot rolls.
-- **Wear quest rewards:** after a quest, an upgrade reward gets a card for 10 seconds. Hold the top face button (Triangle) for a second to wear it, also while the quest window is still open.
+- **Wear quest rewards:** after a quest, an upgrade reward gets a card for 10 seconds. Hold the top face button (Triangle) for a second to wear it, also while the quest window is still open: its ring fills as you hold, like the game's own hold prompts.
 
 ### Group & social
 
@@ -333,9 +333,8 @@ These are in the action picker for any face, D-pad or paddle cell, touch button 
 | Combat | **Best healing potion**, **Best mana potion**, **Best grenade** | Uses the best one in your bags you can use; works in combat |
 | Combat | **Best bandage** | Your best bandage, on your friendly target, else on yourself; works in combat |
 | Movement | **Look behind (hold)** | The camera turns round while you hold the button |
-| Movement | **Auto-run** | The game's auto-run; only on a paddle, L3, R3 or the Touchpad, and it takes the whole button |
-| Windows | **Peek map (hold)** | The map shows while you hold the button |
-| Targeting | **Mark next** | The next raid mark on your target, in kill order (skull, cross, square…), in combat too; back to skull after combat |
+| Movement | **Auto-run** | The game's auto-run; only on a paddle, L3 or R3, and it takes the whole button |
+| Targeting | **Mark next** | The next raid mark on your target, in kill order (skull, cross, square…), then a press that clears it, in combat too; back to skull after combat |
 | Misc | **Sort bags** | Sorts your bags |
 | Misc | **Buy a full stack** | Buys a stack of the merchant item under the cursor |
 | Misc | **Eat & drink** | Your best food, and your best drink if you use mana; out of combat |

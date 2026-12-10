@@ -20,7 +20,7 @@ local ROLES = { TANK = "tank", HEALER = "healer", DAMAGER = "damage" }
 local GROUP_KINDS = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 -- Who a rule's line must be for, against who a heard line was for: a rule reaches its own scope and every closer one.
 local REACH = { direct = 1, group = 2, public = 3 }
-local SECTIONS = { "place", "group", "self", "target", "quest", "lfg", "channels", "items", "names" }
+local SECTIONS = { "place", "group", "self", "target", "quest", "guide", "lfg", "channels", "items", "names" }
 -- Sections only some fields use: read when the box is one of them.
 local ONLY = { items = { bag = true, auction = true }, names = { name = true } }
 
@@ -82,11 +82,13 @@ local function unit(token)
 	local name, realm = api("UnitName", token)
 	if not name then return end
 	local player, kind = api("UnitIsPlayer", token) and true or false, api("UnitClassification", token)
+	local faction = api("UnitFactionGroup", token)
 	return {
 		name = name, full = filled(realm) and name .. "-" .. realm or name, player = player, level = api("UnitLevel", token),
 		friendly = api("UnitIsFriend", "player", token) and true or false, hostile = api("UnitCanAttack", "player", token) and true or false,
 		dead = api("UnitIsDead", token) and true or false, self = api("UnitIsUnit", token, "player") and true or false,
 		elite = kind == "elite" or kind == "rareelite" or kind == "worldboss", npc = not player and npcKinds[name] or nil,
+		ally = faction ~= nil and faction == api("UnitFactionGroup", "player"),
 	}
 end
 
@@ -138,7 +140,7 @@ function READ.self(s)
 	s.ilvl = type(equipped) == "number" and equipped > 0 and math.floor(equipped) or nil
 end
 
-function READ.target(s) s.target = unit("target") end
+function READ.target(s) s.target, s.focus = unit("target"), unit("focus") end
 
 -- One C_QuestLog call, guarded: a missing function or an error counts as unknown.
 local function questLog(name, ...)
@@ -152,17 +154,11 @@ end
 -- the English "slain", so it reads as a name: "Need 5 more Defias Pillager".
 local function objectiveName(text) return (text:gsub("^%d+/%d+%s+", ""):gsub("%s*:%s*%d+/%d+$", ""):gsub(" slain$", "")) end
 
--- Quest lines come only from the quest the player is super-tracking: its name, its first unfinished objective
--- (objective, have, need), whether it is done, and whether a party member is on it. changedAt is when its counts
--- last moved while it was tracked.
-local questSeen = {}
-
-function READ.quest(s)
-	local track = C_SuperTrack
-	local ok, id = pcall(track and track.GetSuperTrackedQuestID or function() end)
-	id, s.quest = ok and plain(id), nil
-	if not (type(id) == "number" and id > 0) then return end
-	local title, link = filled(questLog("GetTitleForQuestID", id)), filled(api("GetQuestLink", id))
+-- A quest by id: its name, its first unfinished objective (objective, have, need), whether it is done, and whether
+-- a party member is on it; and its counts. title: the name to use when the game has none.
+local function questOf(s, id, title)
+	local link = filled(api("GetQuestLink", id))
+	title = filled(questLog("GetTitleForQuestID", id)) or title
 	if not (title or link) then return end
 
 	local quest, counts, open = { id = id, title = title, link = link }, {}, 0
@@ -174,12 +170,71 @@ function READ.quest(s)
 	end
 	quest.done = (questLog("IsComplete", id) or questLog("ReadyForTurnIn", id) or #counts > 0 and open == 0) and true or false
 	for i = 1, s.group == "party" and 4 or 0 do quest.shared = quest.shared or questLog("IsUnitOnQuest", "party" .. i, id) and true or false end
+	return quest, counts
+end
+
+-- Quest lines come from the quest the player is super-tracking (s.tracked), unless the guide's step names another
+-- (C.Snapshot). changedAt is when its counts last moved while it was tracked.
+local questSeen = {}
+
+function READ.quest(s)
+	local track = C_SuperTrack
+	local ok, id = pcall(track and track.GetSuperTrackedQuestID or function() end)
+	id, s.tracked = ok and plain(id), nil
+	if not (type(id) == "number" and id > 0) then return end
+	local quest, counts = questOf(s, id)
+	if not quest then return end
 
 	local signature = table.concat(counts, " ") .. (quest.done and " done" or "")
 	if questSeen.id == id and questSeen.signature ~= signature then questSeen.changedAt = GetTime() end
 	if questSeen.id ~= id then questSeen.changedAt = nil end
 	questSeen.id, questSeen.signature, quest.changedAt = id, signature, questSeen.changedAt
-	s.quest = quest
+	s.tracked = quest
+end
+
+-- The guide's step tags, as what the player is doing. "home" (setting the hearthstone) is no hearth.
+local GUIDE_KINDS = { accept = "accept", turnin = "turnin", complete = "complete", collect = "complete", hs = "hearth", fly = "fly", vendor = "goto", train = "goto", ["goto"] = "goto" }
+local QUEST_KINDS = { accept = true, turnin = true, complete = true }
+
+-- Reads the leveling guide's (RestedXP) active step: the tag, quest id and text of its first unfinished element.
+local function guideStep()
+	local window = _G.RXPFrame
+	if not (window and window:IsShown()) then return end
+	for _, row in ipairs(window.CurrentStepFrame.framePool) do
+		local step = row.step
+		if row:IsShown() and step and step.active then
+			for _, element in ipairs(step.elements) do
+				local tag = plain(element.tag)
+				if not plain(element.completed) and GUIDE_KINDS[tag] then return tag, plain(element.questId), plain(element.text) end
+			end
+		end
+	end
+end
+
+-- A step's display text as plain words: no colour codes, icons or quest markers.
+local function words(text)
+	if type(text) ~= "string" then return "" end
+	return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("[%*>]", ""):gsub("%s+", " "):match("^%s*(.-)%s*$"))
+end
+
+-- s.guide = { kind, quest, place } or nil: no guide, its window hidden, nothing active, or any error reading it. A
+-- quest step needs a quest name (the game's, else the step's words without the leading Accept / Turn in); a fly or
+-- hearth step's place is the name after "to" in its words.
+function READ.guide(s)
+	s.guide = nil
+	local ok, tag, id, text = pcall(guideStep)
+	if not (ok and tag) then return end
+	local kind, plainText = GUIDE_KINDS[tag], words(text)
+	local guide = { kind = kind }
+	if QUEST_KINDS[kind] then
+		local lead = kind == "accept" and _G.ACCEPT or kind == "turnin" and _G.TURN_IN_QUEST
+		local title = type(lead) == "string" and plainText:sub(1, #lead + 1):lower() == lead:lower() .. " " and plainText:sub(#lead + 2) or plainText
+		guide.quest = tonumber(id) and questOf(s, tonumber(id), filled(title)) or nil
+		if not guide.quest then return end
+	elseif kind == "fly" or kind == "hearth" then
+		guide.place = filled(plainText:match("[Tt]o%s+(.-)[%.!]*$"))
+	end
+	s.guide = guide
 end
 
 function READ.lfg(s)
@@ -189,18 +244,20 @@ function READ.lfg(s)
 end
 
 -- The joined city channels by their English names; another locale's names don't match and those lines keep the
--- box's own channel.
+-- box's own channel. joined: every joined, enabled channel by number ({ id, name }, the zone after " - " dropped).
 local CHANNEL_NAMES = { lfg = "^lookingforgroup", trade = "^trade", general = "^general" }
 
 function READ.channels(s)
-	local list, found = GetChannelList and { GetChannelList() } or {}, {}
+	local list, found, joined = GetChannelList and { GetChannelList() } or {}, {}, {}
 	for i = 1, #list, 3 do
 		local id, name = plain(list[i]), plain(list[i + 1])
 		if type(id) == "number" and type(name) == "string" then
 			for key, pattern in pairs(CHANNEL_NAMES) do if name:lower():find(pattern) then found[key] = id end end
+			if not plain(list[i + 2]) and name ~= "" then joined[#joined + 1] = { id = id, name = name:match("^(.-) %- ") or name } end
 		end
 	end
-	s.channels = found
+	table.sort(joined, function(a, b) return a.id < b.id end)
+	s.channels, s.joined = found, joined
 end
 
 -- The realm's time of day, for "Good {time}".
@@ -362,8 +419,11 @@ function C.Forget(settings)
 end
 
 -- The box that took the focus: its field is worked out once, here. "chat" becomes "whisper" in a snapshot while the
--- box is on a whisper.
-function C.Focus(box) focused, focus = box, classify(box) end
+-- box is on a whisper. The guide's step is read again too: it moves on without any event we see.
+function C.Focus(box)
+	focused, focus = box, classify(box)
+	dirty.guide = true
+end
 
 -- The situation now, for the box being typed in. The returned table is the live state: read it, don't keep it.
 -- channel ({ kind, target, id }): where a chat line goes when the keyboard's own line switched it, over the box's.
@@ -378,6 +438,7 @@ function C.Snapshot(box, channel)
 			dirty[section] = nil
 		end
 	end
+	s.quest = s.guide and s.guide.quest or s.tracked
 	for i = #s.inbox, 1, -1 do if now - s.inbox[i].at > C.HEARD_TTL then table.remove(s.inbox, i) end end
 	for kind, prompt in pairs(s.prompts) do if now - prompt.at > prompt.ttl then s.prompts[kind] = nil end end
 	s.coords = asked(s.inbox, "where") and coords() or nil
@@ -488,6 +549,7 @@ for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYE
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED" }) do pcall(ns.On, event, function() mark("self") end) end
 for _, event in ipairs({ "LFG_UPDATE", "LFG_LIST_ACTIVE_ENTRY_UPDATE" }) do ns.On(event, function() mark("lfg") end) end
 ns.On("PLAYER_TARGET_CHANGED", function() mark("target") end)
+pcall(ns.On, "PLAYER_FOCUS_CHANGED", function() mark("target") end)
 ns.On("SUPER_TRACKING_CHANGED", function() mark("quest") end)
 
 -- Quest log events come in bursts: the quest is marked stale once, C.QUEST_WAIT after the first of a burst.
@@ -498,10 +560,12 @@ local function questChanged()
 	C_Timer.After(C.QUEST_WAIT, function()
 		questPending = false
 		mark("quest")
+		mark("guide")
 	end)
 end
 for _, event in ipairs({ "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_WATCH_UPDATE", "QUEST_TURNED_IN" }) do ns.On(event, questChanged) end
 ns.On("CHANNEL_UI_UPDATE", function() mark("channels") end)
+for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_CONTROL_GAINED" }) do pcall(ns.On, event, function() mark("guide") end) end
 
 ns.On("GROUP_JOINED", function()
 	state.joinedAt = GetTime()

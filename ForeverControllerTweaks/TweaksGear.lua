@@ -13,7 +13,8 @@ local on, call, secret = Tweaks.Is, Tweaks.Call, Tweaks.Secret
 
 local T = {
 	BAGS_FULL = "Fast loot: your bags are full, %d item%s left in the loot.", PASSED = "Passed on %s: your class can't use it.",
-	WEAR = "Hold %s to wear it", NO_FOOD = "Eat & drink: no food or drink in your bags.", NO_QUEST_ITEM = "Quest item: none of your quests has an item to use.",
+	WEAR = "Hold to wear", WEAR_TEST = "Wear test: would wear %s", WEAR_COMBAT = "Wear test: the card is only offered out of combat.",
+	WEAR_NONE = "Wear test: no gear in your bags or main hand.", NO_FOOD = "Eat & drink: no food or drink in your bags.", NO_QUEST_ITEM = "Quest item: none of your quests has an item to use.",
 }
 Gear.T = T
 
@@ -250,6 +251,7 @@ local function wear()
 	local offer = card and card:IsShown() and card.offer
 	hideCard()
 	if not offer or InCombatLockdown() then return end
+	if offer.test then return ns.log(T.WEAR_TEST:format(offer.link)) end
 	C_Item.EquipItemByName(offer.link, offer.slot)
 end
 
@@ -268,26 +270,38 @@ local function buildCard()
 	card.name:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, -2)
 	card.name:SetPoint("RIGHT", -12, 0)
 	card.name:SetJustifyH("LEFT")
+	-- Laid out like the game's Craft All prompt: the hold glyph, then the label 3 units to its right.
+	card.glyph = ns.UI.Glyph(card, 24, "FT", { hold = true })
+	card.glyph:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 10, 0)
 	card.hint = card:CreateFontString(nil, "ARTWORK", "GameFontGreen")
-	card.hint:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 10, 2)
+	card.hint:SetPoint("LEFT", card.glyph, "RIGHT", 3, 0)
+	card.hint:SetText(T.WEAR)
 	-- down: when Y went down; false while a Y held since the card showed waits for its release.
 	card:SetScript("OnUpdate", function(self)
 		local ok, held = pcall(IsKeyDown, wearKey())
-		if not (ok and held) then self.down = nil return end
+		if not (ok and held) then
+			if self.down then self.glyph:EndHold() end
+			self.down = nil
+			return
+		end
 		if self.down == false then return end
-		self.down = self.down or GetTime()
+		if not self.down then
+			self.down = GetTime()
+			self.glyph:BeginHold(HOLD_MIN)
+		end
 		if GetTime() - self.down >= HOLD_MIN then wear() end
 	end)
+	card:SetScript("OnHide", function(self) self.glyph:EndHold() end)
 	card:Hide()
 end
 
-local function offer(link, slot)
+local function offer(link, slot, test)
 	if InCombatLockdown() then return end
 	if not card then buildCard() end
-	card.offer = { link = link, slot = slot }
+	card.offer = { link = link, slot = slot, test = test }
 	card.icon:SetTexture(select(5, call(C_Item.GetItemInfoInstant, link)))
 	card.name:SetText(link)
-	card.hint:SetText(T.WEAR:format(ns.UI and ns.UI.ButtonText("FT", 16) or "Y"))
+	card.glyph:SetCode("FT")
 	card.down = false
 	card:Show()
 	C_Timer.After(WEAR_FOR, function() if card.offer and card.offer.link == link then hideCard() end end)
@@ -327,6 +341,21 @@ ns.On("BAG_UPDATE_DELAYED", function()
 end)
 
 ns.On("PLAYER_REGEN_DISABLED", hideCard)
+
+-- /fct wear: a dry-run card for the first gear in the bags (else the main hand); the hold logs instead of equipping.
+ns.commands.wear = function()
+	if InCombatLockdown() then return ns.log(T.WEAR_COMBAT) end
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, call(C_Container.GetContainerNumSlots, bag) or 0 do
+			local link = call(C_Container.GetContainerItemLink, bag, slot)
+			local slots = link and not secret(link) and SLOTS[select(4, call(C_Item.GetItemInfoInstant, link)) or ""]
+			if slots then return offer(link, slots[1], true) end
+		end
+	end
+	local link = GetInventoryItemLink("player", 16)
+	if not link then return ns.log(T.WEAR_NONE) end
+	offer(link, 16, true)
+end
 
 ---------------------------------------------------------------------------------------------------------------------
 -- Picker actions: our own secure item buttons, clicked by the action's /click. Never macro text: the game drops a
