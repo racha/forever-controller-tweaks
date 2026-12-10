@@ -4,13 +4,13 @@
 
 ### New: the Healer mode window
 - **Triangle → Healer mode…** on a button opens its own window: turn Healer mode on or off, and choose what letting go in the middle does (**Middle**).
-- **Yourself:** a new middle choice. Let go with the stick in the middle (or **Cross** with nothing aimed) and the heal goes on you.
+- **Yourself:** a new middle choice. Let go with the stick in the middle (or **Cross** with nothing aimed) and the heal goes on you. (thanks Jonexe)
 - **After a cast: Stay open** keeps the healer ring up after each heal, so you can heal several people in a row. **Circle** or the button again closes it.
-- **The name of who you aim at** shows under the ring, in their class colour, or above it near the bottom of the screen. On by default; **Show the name of who you aim at** turns it off for every Healer mode button.
+- **The name of who you aim at** shows under the ring, in their class colour, or above it near the bottom of the screen. On by default; **Show the name of who you aim at** turns it off for every Healer mode button. (thanks minimalmilktea)
 
 ### New: rings
-- **Cast on:** a ring casts when you let go of the stick (**Stick release**, the default) or when you let go of its button (**Button release**). Rings on an L1 / R1 bar now cast on the stick's release too.
-- **After a pick: Stay open** keeps a Toggle ring up after you use a slot, aimed back at the middle. **Circle** or its button closes it.
+- **Cast on:** a ring casts when you let go of the stick (**Stick release**, the default) or when you let go of its button (**Button release**). Rings on an L1 / R1 bar now cast on the stick's release too. (thanks Jonexe)
+- **After a pick: Stay open** keeps a Toggle ring up after you use a slot, aimed back at the middle. **Circle** or its button closes it. (thanks user_oxax7r6ihghx388j)
 - Rings tab: **Square** renames a ring; **Icon** and **Delete** are in **Triangle**'s menu.
 
 ### New: chat keyboard
@@ -18,15 +18,15 @@
 - **Quick phrases follow your leveling guide** (RestedXP): picking up or turning in a quest, flying, hearthing or heading somewhere, said in group chat when you're grouped.
 
 ### New: Auto-run on another button
-- **Auto-run** (Movement) goes on a back paddle, **L3** or **R3**. It takes the whole button, on every bar. Works in combat.
+- **Auto-run** (Movement) goes on a back paddle, **L3** or **R3**. It takes the whole button, on every bar. Works in combat. (thanks user_6w7qv0ky24z9glxo and user_uxzswyddrl2vyc99)
 
 ### New: Best bandage
-- **Best bandage** (Combat) uses your best bandage on your friendly target, else on yourself. Works in combat.
+- **Best bandage** (Combat) uses your best bandage on your friendly target, else on yourself. Works in combat. (thanks user_6w7qv0ky24z9glxo)
 
 ### New: `/fct buttons` and `/fct wear`
-- `/fct buttons`: for 10 seconds, chat shows every button the game gets: controller buttons, game keys and keyboard keys. It tells you whether a handheld's extra buttons (ROG Ally M1 / M2, Legion Go) can be bound. See the guide's **Handhelds** part.
+- `/fct buttons`: for 10 seconds, chat shows every button the game gets: controller buttons, game keys and keyboard keys. It tells you whether a handheld's extra buttons (ROG Ally M1 / M2, Legion Go) can be bound. See the guide's **Handhelds** part. (thanks nitr0inferno)
 - `/fct wear` shows a test **Wear quest rewards** card for an item in your bags. Holding Triangle only prints what it would wear.
-- `/fct debug show` prints the newest debug lines in chat (`/fct debug show 30` for more, up to 50), so you can paste them into a bug report. Turn the log on first with `/fct debug on`.
+- `/fct debug show` prints the newest debug lines in chat (`/fct debug show 30` for more, up to 50), so you can paste them into a bug report. Turn the log on first with `/fct debug on`. (thanks Jonexe)
 
 ### Changed
 - **Wear quest rewards:** the card shows the game's own hold prompt. The ring fills while you hold Triangle, like **Create All** in professions.
@@ -34,8 +34,8 @@
 - **Peek map** is gone: the open map takes the button's release, so the hold could never close it. A button that had it is empty.
 
 ### Fixed
-- **Best healing potion**, **Best mana potion**, **Best grenade**, **Quest item**, **Eat & drink** and **Mark next** work again, from the crossbar, a remapped button, a ring and a touch button. A game change had silently stopped them. **Eat & drink** already on your bars is updated at your next login.
-- **Healer mode and specs:** Healer mode on a crossbar slot is saved per button and per spec (a button includes its modifier and page). After a spec swap the button no longer shows the green cross or casts the other spec's heal. Healer mode you turned on before this version belongs to the spec you're in at your first login; turn it on once more in your other spec.
+- **Best healing potion**, **Best mana potion**, **Best grenade**, **Quest item**, **Eat & drink** and **Mark next** work again, from the crossbar, a remapped button, a ring and a touch button. A game change had silently stopped them. **Eat & drink** already on your bars is updated at your next login. (thanks Leonnhart)
+- **Healer mode and specs:** Healer mode on a crossbar slot is saved per button and per spec (a button includes its modifier and page). After a spec swap the button no longer shows the green cross or casts the other spec's heal. Healer mode you turned on before this version belongs to the spec you're in at your first login; turn it on once more in your other spec. (thanks Jonexe)
 
 ## 1.5.6 — 2026-12-03
 
