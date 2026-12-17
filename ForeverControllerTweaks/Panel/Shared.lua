@@ -364,15 +364,9 @@ UI.FACE_CODE = { bottom = "FB", right = "FR", left = "FL", top = "FT" }
 UI.CODE_POS = { FB = "bottom", FR = "right", FL = "left", FT = "top" }
 
 UI.FAMILY = {
-	playstation = {
-		art = "playstation", pads = { P1 = true, P2 = true },
-	},
-	xbox = {
-		art = "xbox", pads = { P1 = true, P2 = true, P3 = true, P4 = true },
-	},
-	switch = {
-		art = "switch", pads = {},
-	},
+	playstation = { art = "playstation" },
+	xbox = { art = "xbox" },
+	switch = { art = "switch" },
 }
 for family, text in pairs(L.FAMILY) do Mixin(UI.FAMILY[family], text) end
 UI.FAMILY.generic = UI.FAMILY.xbox
@@ -382,9 +376,9 @@ local OTHER_NAMES = L.BUTTON_NAMES
 -- Where each button sits on the drawing (viewBox 400x300) and the d-pad centre, per family. Face buttons sit 23 from
 -- their well's centre, so the larger face glyphs fill the 34-radius well like a real pad's cluster.
 UI.DIA = {
-	playstation = { dpad = { 126, 134 }, pos = { L2 = { 125, 38 }, R2 = { 275, 38 }, L1 = { 118, 66 }, R1 = { 282, 66 }, DU = { 126, 121 }, DD = { 126, 147 }, DL = { 113, 134 }, DR = { 139, 134 }, FT = { 274, 111 }, FB = { 274, 157 }, FL = { 251, 134 }, FR = { 297, 134 }, L3 = { 160, 194 }, R3 = { 240, 194 }, SEL = { 200, 100 }, START = { 258, 84 }, SOCIAL = { 146, 84 }, SYSTEM = { 200, 152 }, P1 = { 292, 286 }, P2 = { 108, 286 } } },
+	playstation = { dpad = { 126, 134 }, pos = { L2 = { 125, 38 }, R2 = { 275, 38 }, L1 = { 118, 66 }, R1 = { 282, 66 }, DU = { 126, 121 }, DD = { 126, 147 }, DL = { 113, 134 }, DR = { 139, 134 }, FT = { 274, 111 }, FB = { 274, 157 }, FL = { 251, 134 }, FR = { 297, 134 }, L3 = { 160, 194 }, R3 = { 240, 194 }, SEL = { 200, 100 }, START = { 258, 84 }, SOCIAL = { 146, 84 }, SYSTEM = { 200, 152 }, P1 = { 292, 286 }, P2 = { 108, 286 }, P3 = { 240, 232 }, P4 = { 160, 232 } } },
 	xbox = { dpad = { 166, 180 }, pos = { L2 = { 125, 40 }, R2 = { 275, 40 }, L1 = { 118, 68 }, R1 = { 282, 68 }, DU = { 166, 167 }, DD = { 166, 193 }, DL = { 153, 180 }, DR = { 179, 180 }, FT = { 276, 107 }, FB = { 276, 153 }, FL = { 253, 130 }, FR = { 299, 130 }, L3 = { 128, 130 }, R3 = { 236, 180 }, SEL = { 178, 126 }, START = { 222, 126 }, SOCIAL = { 200, 144 }, SYSTEM = { 200, 100 }, P1 = { 296, 278 }, P2 = { 104, 278 }, P3 = { 318, 256 }, P4 = { 82, 256 } } },
-	switch = { dpad = { 170, 180 }, pos = { L2 = { 127, 42 }, R2 = { 273, 42 }, L1 = { 120, 70 }, R1 = { 280, 70 }, DU = { 170, 167 }, DD = { 170, 193 }, DL = { 157, 180 }, DR = { 183, 180 }, FT = { 270, 105 }, FB = { 270, 151 }, FL = { 247, 128 }, FR = { 293, 128 }, L3 = { 132, 128 }, R3 = { 230, 180 }, SEL = { 176, 104 }, START = { 224, 104 }, SOCIAL = { 184, 132 }, SYSTEM = { 216, 132 } } },
+	switch = { dpad = { 170, 180 }, pos = { L2 = { 127, 42 }, R2 = { 273, 42 }, L1 = { 120, 70 }, R1 = { 280, 70 }, DU = { 170, 167 }, DD = { 170, 193 }, DL = { 157, 180 }, DR = { 183, 180 }, FT = { 270, 105 }, FB = { 270, 151 }, FL = { 247, 128 }, FR = { 293, 128 }, L3 = { 132, 128 }, R3 = { 230, 180 }, SEL = { 176, 104 }, START = { 224, 104 }, SOCIAL = { 184, 132 }, SYSTEM = { 216, 132 }, P1 = { 296, 278 }, P2 = { 104, 278 }, P3 = { 318, 256 }, P4 = { 82, 256 } } },
 }
 -- The addon's generic pad (controller setup's drawing), for pads outside the known vendors.
 UI.DIA.generic = { dpad = { 124, 142 }, stick = 24, pos = { L2 = { 130, 46 }, R2 = { 270, 46 }, L1 = { 129, 68 }, R1 = { 271, 68 }, DU = { 124, 128 }, DD = { 124, 156 }, DL = { 110, 142 }, DR = { 138, 142 }, FT = { 276, 119 }, FB = { 276, 165 }, FL = { 253, 142 }, FR = { 299, 142 }, L3 = { 162, 198 }, R3 = { 238, 198 }, SEL = { 177, 110 }, START = { 223, 110 }, SOCIAL = { 200, 152 }, SYSTEM = { 200, 130 }, P1 = { 303, 267 }, P2 = { 97, 267 }, P3 = { 328, 244 }, P4 = { 72, 244 } } }
@@ -417,14 +411,14 @@ function UI.Name(code)
 	return info.names[code] or OTHER_NAMES[code] or code
 end
 
--- Paddles the family has and this device has a raw source for, left (P2, P4) and right (P1, P3) apart.
+-- Paddles this device has a raw source for, left (P2, P4) and right (P1, P3) apart.
 function UI.Paddles()
-	local device, _, info = UI.Device()
+	local device = UI.Device()
 	local left, right = {}, {}
 	if not (device and device.hasPaddles) then return left, right end
 
-	for _, phys in ipairs({ "P2", "P4" }) do if info.pads[phys] and device.raw[phys] then left[#left + 1] = phys end end
-	for _, phys in ipairs({ "P1", "P3" }) do if info.pads[phys] and device.raw[phys] then right[#right + 1] = phys end end
+	for _, phys in ipairs({ "P2", "P4" }) do if device.raw[phys] then left[#left + 1] = phys end end
+	for _, phys in ipairs({ "P1", "P3" }) do if device.raw[phys] then right[#right + 1] = phys end end
 	return left, right
 end
 

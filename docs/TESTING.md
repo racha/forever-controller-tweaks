@@ -513,19 +513,18 @@ Put a Toggle ring (Compact) on a D-pad cell's base layer, a Hold ring (Full) on 
 12. **Our extras.** The green healer cross and the gold ring arrow sit on top of the frame, not under it.
 13. Throughout: no Lua error, no "blocked" chat line, and `taint.log` has no ForeverControllerTweaks line.
 
-### R9. The game's flyouts after a ring in a fight
+### R9. The game's wheels and flyouts with a ring on a button
 
-`/console taintLog 2`, `/fct debug` on. A hunter (or another class with a spell flyout, or a pet) with the aspects flyout on the crossbar and a Hold ring on a D-pad cell. Check `/dump GetCVar("GamePadStickAxisButtons")` first: it should say 0.
+`/console taintLog 2`, `/fct debug on`. A druid or hunter (or another class with a two-button wheel, or a pet) with the forms or aspects wheel on the crossbar and a Hold ring on a D-pad cell.
 
-1. **Shield check.** Out of combat, `/fct shieldtest`, then within 5 seconds press Cross and push a stick. It should say Cross **passed on** (the jump happens). The stick line says no stick key came, unless you keep GamePadStickAxisButtons on; then it should say the push **was kept**. If it says Cross **was kept**, the shield turns itself off for the session: report it, and step 5's stick part is expected to fail.
-2. **Out of combat.** Open the aspects flyout from the crossbar and aim with the right stick: it stays open, and letting go on an aspect casts it.
-3. **Fight starts.** Pull a mob. The log shows `rings: stick keys on for the fight`.
-4. **Our ring.** Open the Hold ring, flick at a slot and let go: it fires.
-5. **The flyout, same fight.** Open the aspects flyout: aiming with the right stick keeps it open, and letting go on an aspect casts it. Moving with the left stick doesn't close it either. Press Circle (or Cross) with it open: it closes as the game's own does, and the button's action runs. Do the same with the pet commands flyout.
-6. **After the fight.** `/dump GetCVar("GamePadStickAxisButtons")` says 0 again, and the flyout works as in step 2.
-7. **Held through the end.** Open the Hold ring while the last mob dies and keep it open: the value stays 1 until you let go, then goes back to 0.
-8. **Fail-safe.** In step 5 Circle and Cross always reach the flyout. With `/fct debug` on, the log has `rings: shield checked, <key> passed on` after the first press with a flyout open; never `shield off`.
-9. Throughout: `taint.log` has no ForeverControllerTweaks line, and there is no "blocked" chat line.
+1. **Press order.** Open the game's wheel with L2 then L1 quickly (L2 a moment first), 10 times, out of combat and then in a fight. It opens every time; no restart or /reload is ever needed.
+2. **Stick aim.** With the wheel open, aim with the right stick slowly, then flick it fast, and pick. It stays open on the slow aim; note whether the flick closes it. `/fct debug show`: the `flyout block:` lines say `caught`, `no ... key this frame` or `leaked?`, each with the stick value. Send them with the report.
+3. **Other buttons.** With the wheel open, walk with the left stick, then press Cross: Cross reaches the game (the wheel closes and the button's action runs).
+4. **Our ring.** In a fight, open the Hold ring, flick at a slot and let go of the stick: it casts.
+5. **Key state.** `/dump IsKeyDown("PADLTRIGGER")` with L2 up, then held: false, then true.
+6. **Switch.** `/fct flyoutblock off`: a right-stick push now closes the wheel (the block was doing the work). `/fct flyoutblock on` puts it back.
+7. **Held through the end.** Open the Hold ring while the last mob dies and keep it open: `/dump GetCVar("GamePadStickAxisButtons")` stays 1 until you let go.
+8. Throughout: `taint.log` has no ForeverControllerTweaks line, and there is no "blocked" chat line.
 
 ### R10. The layout through a fight with a ring
 

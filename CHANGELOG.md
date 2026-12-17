@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.8-beta.1 — 2026-12-17
+
+### Fixed: extra buttons missing from Bindings
+- Every extra button you teach with **Detect controller buttons** now has a row in Bindings. PlayStation controllers showed only the first two, so the function buttons of a DualSense Edge were detected but never listed. Controllers with Nintendo labels showed none. (thanks user_epmxdvbefc7kpvij)
+
+### Fixed: the game's own wheels stopped opening
+- With a ring or Healer mode on a button, pressing **L2** just before **L1** could stop the game's two-button wheels (druid forms, hunter and warlock pets) until you restarted the game. The part of the addon that caused it is gone. (thanks minimalmilktea)
+- Aiming a wheel with the stick should still keep it open in a fight. This part is new and needs testing: a very fast flick may close the wheel. If a wheel misbehaves, `/fct flyoutblock off` turns it off until your next /reload. Tell us what happened, with the lines from `/fct debug show`.
+
 ## 1.5.7 — 2026-12-10
 
 ### New: the Healer mode window

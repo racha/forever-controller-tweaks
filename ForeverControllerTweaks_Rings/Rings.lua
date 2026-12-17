@@ -75,8 +75,8 @@
 -- (the motion argument), so a hidden cursor resting where a ring opens never aims.
 -- Stick keys: the game sends a stick's directions as keys (PADRSTICKUP...) only while the CVar GamePadStickAxisButtons
 -- is on, so it stands on while a cell holds a ring or a Healer mode binding (in a fight and out of it), and a held ring
--- opened without that switches it on while it is open; it never changes in combat, and a shield keeps the keys from the
--- game's own flyouts (below). Without the keys a ring fires on the button's release or A.
+-- opened without that switches it on while it is open; it never changes in combat. Without the keys a ring fires on the
+-- button's release or A. The pulse block (below) keeps a stick key from the game's own flyouts while the keys are on.
 -- That CVar covers both sticks, but the other stick's keys are left unbound: an unbound stick key doesn't stop the
 -- analog stick, so that stick keeps walking or moving the camera as the game's own (Stick pass and block, below).
 local ns = ForeverControllerTweaks
@@ -1465,8 +1465,9 @@ end)
 -- The write and its restore change the controller config, so Remap is held (Remap.Hold) around them, and a held ring
 -- holds it from its open until its close (and the CVar is back, when it switched it): no ApplyConfigs mid-aim or with
 -- the stick keys still on. Combat start doesn't hold it: the apply right after must run.
--- The game's own radial flyouts close on any pad button, a stick key too: while the keys are on by us the shield
--- (below) keeps only those keys from them, once a run-time check shows it hands the other buttons on.
+-- The game's own radial flyouts close on any pad button, a stick key too: with the keys on, a stick push closes one.
+-- No frame of ours takes pad buttons over them: the game ignores an addon frame's OnGamePadButtonDown return, so such a
+-- frame eats every press, and the release then goes nowhere, leaving the game's key state stuck (its wheels dead).
 -- ponytail: a saved 1 the client didn't apply at login (a known client issue) reads as 1 and isn't rewritten, so
 -- for a player who keeps it on the keys may not come until it is toggled; writing 0 then 1 on open would cover that.
 
@@ -1502,120 +1503,6 @@ local function movedHeld()
 	end
 end
 
--- The shield: a frame above the game's radial flyouts (FlyoutRadial.lua closes one on any OnGamePadButtonDown) that
--- takes the stick direction keys and hands every other press on by its OnGamePadButtonDown's return value, as the game's
--- own radial wheel does (Blizzard_RadialWheel.lua ProcessGamepadButtonDown). That return value is checked at run time,
--- not assumed (a stick's is ignored, OnGamePadStick): a witness under it, propagating, set up once out of combat and
--- shown with it, records each press that reached it. The first other press the shield hands on is looked for there the
--- next frame; missing, the shield is off for the session, so it can never keep A or B from the flyout: the flyout may
--- then close on a stick push in a fight, as before. /fct shieldtest checks it out of combat.
--- Shown, out of combat or in, only while a flyout is open, the keys are on by us and no ring of ours is open (its own
--- keys must reach its bindings). The flyouts are only read and hooked (OnShow, OnHide).
-local L = {
-	SHIELD_OFF = "the game's flyouts may close on a stick push in a fight: this game doesn't let the stick shield pass other buttons on, so it is off for this session",
-	SHIELD_TEST_COMBAT = "shieldtest: out of combat only.",
-	SHIELD_TEST_START = "shieldtest: for 5 seconds, press A, then push a stick.",
-	SHIELD_TEST_PASSED = "shieldtest: %s passed on to the game: the shield is safe and stays on.",
-	SHIELD_TEST_KEPT = "shieldtest: %s was kept from the game: the shield is off for this session.",
-	SHIELD_TEST_NO_PRESS = "shieldtest: no button press seen.",
-	SHIELD_TEST_SWALLOWED = "shieldtest: the stick push (%s) was kept from the game.",
-	SHIELD_TEST_LEAKED = "shieldtest: the stick push (%s) reached the game.",
-	SHIELD_TEST_NO_STICK = "shieldtest: no stick key came (the game sends them only while GamePadStickAxisButtons is on, as in a fight with a ring on a cell).",
-}
-local FLYOUTS = { "GamepadSpellFlyout", "GamepadPetActionFlyout", "GamepadPetSpellFlyout" }
-local STICK_KEYS = {}
-for _, side in ipairs({ "L", "R" }) do
-	for way in pairs(DIRS) do STICK_KEYS["PAD" .. side .. "STICK" .. way] = true end
-end
-local shield = stickFrame("ForeverControllerTweaksRingShield", "FULLSCREEN_DIALOG")
-local witness = stickFrame("ForeverControllerTweaksRingWitness", "BACKGROUND")
--- verdict: nil untested, "pending" a press is being looked for, "ok" passes on, "off" for the session. testing: the
--- shieldtest's 5 s, with what the shield got (got) and the witness saw (seen) meanwhile.
-local verdict, testing, got, seen = nil, nil, {}, {}
-witness:SetScript("OnGamePadButtonDown", function(_, key) seen[key] = GetTime() end)
-
-local updateShield
-local function shieldOff(key)
-	verdict = "off"
-	ns.debug("rings: shield off, %s never reached the witness", key)
-	ns.log(L.SHIELD_OFF)
-	updateShield()
-end
-
-shield:SetScript("OnGamePadButtonDown", function(self, key)
-	if testing then got[#got + 1] = key end
-	if STICK_KEYS[key] then return false end
-	if verdict or testing or not self:IsShown() then return true end
-	verdict, seen[key] = "pending", nil
-	C_Timer.After(0, function()
-		if verdict ~= "pending" then return end
-		if not seen[key] then return shieldOff(key) end
-		verdict = "ok"
-		ns.debug("rings: shield checked, %s passed on", key)
-	end)
-	return true
-end)
-
-local hooked, shieldReady = {}, nil
-function updateShield()
-	local open = false
-	for _, name in ipairs(FLYOUTS) do
-		local flyout = _G[name]
-		if flyout and not hooked[name] and flyout.HookScript then
-			hooked[name] = true
-			flyout:HookScript("OnShow", updateShield)
-			flyout:HookScript("OnHide", updateShield)
-		end
-		open = open or not not (flyout and flyout:IsShown())
-	end
-	local ours = temp or ns.db and ns.db.ringAxisSaved ~= nil
-	local up = shieldReady and (testing or open and ours and verdict ~= "off" and not frame:GetAttribute("ps-ring")) or false
-	shield:SetShown(up)
-	witness:SetShown(up)
-end
-Rings.UpdateShield = updateShield
-
--- Their gamepad buttons and the witness's propagation are set once, out of combat; a hidden frame gets no input.
-local function readyShield()
-	if shieldReady or InCombatLockdown() then return end
-	shieldReady = true
-	shield:EnableGamePadButton(true)
-	witness:EnableGamePadButton(true)
-	witness:SetPropagateKeyboardInput(true)
-	updateShield()
-end
-readyShield()
-ns.On("PLAYER_REGEN_ENABLED", readyShield)
-ns.On("PLAYER_ENTERING_WORLD", updateShield)
-
--- /fct shieldtest: the shield and the witness up for 5 s, no flyout needed; it reports whether a button press passed
--- on and a stick push was kept, and settles the check for the session (no press: checked again in the next fight).
-function ns.commands.shieldtest()
-	if InCombatLockdown() or not shieldReady then return ns.log(L.SHIELD_TEST_COMBAT) end
-	if testing then return end
-	testing, verdict, got, seen = true, nil, {}, {}
-	updateShield()
-	ns.log(L.SHIELD_TEST_START)
-	C_Timer.After(5, function()
-		testing = nil
-		local pressed, stick
-		for _, key in ipairs(got) do
-			if STICK_KEYS[key] then stick = stick or key else pressed = pressed or key end
-		end
-		if not pressed then
-			ns.log(L.SHIELD_TEST_NO_PRESS)
-		elseif seen[pressed] then
-			verdict = "ok"
-			ns.log(L.SHIELD_TEST_PASSED:format(pressed))
-		else
-			ns.log(L.SHIELD_TEST_KEPT:format(pressed))
-			shieldOff(pressed)
-		end
-		if not stick then ns.log(L.SHIELD_TEST_NO_STICK) else ns.log((seen[stick] and L.SHIELD_TEST_LEAKED or L.SHIELD_TEST_SWALLOWED):format(stick)) end
-		updateShield()
-	end)
-end
-
 -- The keys on: a temp value first, read back, else the saved write.
 local function keysOn()
 	local current = GetCVar(AXIS)
@@ -1631,7 +1518,6 @@ local function keysOn()
 		if ns.db.ringAxisSaved == nil then ns.db.ringAxisSaved = current end
 		writeAxis("1")
 	end
-	updateShield()
 end
 
 local function engage()
@@ -1685,7 +1571,6 @@ local function standOn()
 		ns.Remap.Hold(true, stillHeld)
 		keysOn()
 	end
-	updateShield()
 	ns.Remap.Hold(false)
 end
 
@@ -1719,7 +1604,6 @@ function restoreAxis()
 	temp = nil
 	if saved ~= nil and (GetCVar(AXIS) == saved or writeAxis(saved)) then db.ringAxisSaved = nil end
 	engaged = nil
-	updateShield()
 	-- After the write: Remap's settle starts from it.
 	ns.Remap.Hold(false)
 end
@@ -1750,10 +1634,7 @@ ns.On("FCT_PAD_FREE", function(free)
 end)
 
 frame:HookScript("OnAttributeChanged", function(_, name, value)
-	if name == "ps-ring" then
-		updateShield()
-		return ns.Fire("FCT_RING_MARKS")
-	end
+	if name == "ps-ring" then return ns.Fire("FCT_RING_MARKS") end
 	if name ~= "ps-mode" then return end
 	if value == "hold" then return engage() end
 	if not engaged or restoring then return end
@@ -1762,6 +1643,153 @@ frame:HookScript("OnAttributeChanged", function(_, name, value)
 	C_Timer.After(0, restoreAxis)
 end)
 ns.On("PLAYER_REGEN_ENABLED", restoreAxis)
+
+---------------------------------------------------------------------------------------------------------------------
+-- Flyout pulse block. The game's own radial flyouts close on any OnGamePadButtonDown, a stick key too (FlyoutRadial.lua
+-- 259-275), and aim by the analog stick, confirming on its re-centre (FlyoutRadial.lua 239, 326-335): they never need a
+-- stick key. While one is open, our stick keys are on and no ring of ours is open, watch (propagating, sticks only, as
+-- pass) reads the raw sticks; a direction nearing the key's threshold, moving outward, raises keyBlock for that one event
+-- to take the stick key. The game ignores a frame's OnGamePadButtonDown return, so keyBlock eats every press while up,
+-- and a press's up goes only to the frame that took its down (ClassActionFlyout.lua 56-59): a key other than a stick key
+-- that it took keeps it up until that key's up, or the game's key state strands (its wheels never open again). That rule
+-- wins over every hide. Propagation and gamepad buttons are protected in combat (set once out of combat); Show and Hide
+-- aren't. pass's OnUpdate hides only block, never keyBlock.
+-- ponytail: KEY_THRESHOLD guesses where the game sends a stick key on the mapped values; a flick past it within one
+-- frame, or a key that comes before its stick event, leaks and the flyout closes as before 1.5.5. The debug lines log
+-- the values, so a session in game can set it.
+local KEY_THRESHOLD, MARGIN, RELEASE = 0.5, 0.15, 0.3
+local PULSE_STICKS = { Left = "PADLSTICK", Right = "PADRSTICK" }
+local FLYOUTS = { "GamepadSpellFlyout", "GamepadPetActionFlyout", "GamepadPetSpellFlyout" }
+local L = {
+	ON = "flyoutblock: on for this session: a stick push doesn't close the game's own wheels.",
+	OFF = "flyoutblock: off for this session: a stick push may close the game's own wheels.",
+}
+local watch = stickFrame("ForeverControllerTweaksRingFlyoutWatch", "BACKGROUND")
+local keyBlock = stickFrame("ForeverControllerTweaksRingFlyoutBlock", "FULLSCREEN_DIALOG")
+-- blockOn: /fct flyoutblock, this session. taken: other keys keyBlock took, still down. down: stick key directions
+-- caught (or past the threshold with no key) until back under RELEASE. last: each direction's latest value. pulse: the
+-- directions that raised keyBlock this frame, with their values.
+local blockOn, pulseReady, taken, down, last, pulse = true, nil, {}, {}, {}, nil
+
+local function lower()
+	if next(taken) then return end
+	pulse = nil
+	keyBlock:Hide()
+end
+
+local function flyoutOpen()
+	for _, name in ipairs(FLYOUTS) do
+		local flyout = _G[name]
+		if flyout and flyout:IsShown() then return true end
+	end
+	return false
+end
+
+-- Our keys on (a temp value or our saved write) and no ring of ours open: an open ring's keys reach its bindings.
+local function pulsing() return blockOn and (temp or ns.db and ns.db.ringAxisSaved ~= nil) and not frame:GetAttribute("ps-ring") end
+
+local function updateWatch()
+	local up = pulseReady and blockOn and flyoutOpen() or false
+	watch:SetShown(up)
+	if up then return end
+	down, last = {}, {}
+	lower()
+end
+
+-- A flyout closing while a stick direction sat near the threshold with no key caught: likely a leaked stick key.
+local function flyoutHidden()
+	for key, value in pairs(last) do
+		if value >= KEY_THRESHOLD - MARGIN and not down[key] then
+			local ok, held = pcall(IsKeyDown, key)
+			ns.debug("flyout block: leaked? a flyout closed with %s at %.2f, key down %s", key, value, tostring(ok and held))
+		end
+	end
+	updateWatch()
+end
+
+local hooked = {}
+local function hookFlyouts()
+	for _, name in ipairs(FLYOUTS) do
+		local flyout = _G[name]
+		if flyout and flyout.HookScript and not hooked[name] and not InCombatLockdown() then
+			hooked[name] = true
+			flyout:HookScript("OnShow", updateWatch)
+			flyout:HookScript("OnHide", flyoutHidden)
+		end
+	end
+	updateWatch()
+end
+
+watch:SetScript("OnGamePadStick", function(_, stick, x, y)
+	local prefix = PULSE_STICKS[stick]
+	if not (prefix and x and y) then return end
+	local live = pulsing()
+	for way, value in pairs({ UP = y, DOWN = -y, RIGHT = x, LEFT = -x }) do
+		local key = prefix .. way
+		local before = last[key] or 0
+		last[key] = value
+		if down[key] and value < RELEASE then
+			down[key] = nil
+			ns.debug("flyout block: %s back under at %.2f", key, value)
+		elseif live and not down[key] and value >= KEY_THRESHOLD - MARGIN and value > before then
+			pulse = pulse or {}
+			pulse[key] = value
+			keyBlock:Show()
+		end
+	end
+end)
+
+-- End of frame: a raised direction whose key never came is logged (and past the margin, taken as down: no pulse per
+-- frame while it is held out); keyBlock goes down unless it holds a key.
+watch:SetScript("OnUpdate", function()
+	for key, value in pairs(pulse or NONE) do
+		ns.debug("flyout block: no %s key this frame at %.2f", key, value)
+		if value >= KEY_THRESHOLD + MARGIN then down[key] = true end
+	end
+	pulse = nil
+	lower()
+end)
+
+keyBlock:SetScript("OnGamePadButtonDown", function(_, key)
+	if key:match("^PAD[LR]STICK%u+$") then
+		local value = pulse and pulse[key]
+		down[key] = true
+		ns.debug("flyout block: caught %s, raised at %s, stick now %.2f", key, value and ("%.2f"):format(value) or "another direction", last[key] or 0)
+		return lower()
+	end
+	taken[key] = true
+	ns.debug("flyout block: held %s until its release", key)
+end)
+
+keyBlock:SetScript("OnGamePadButtonUp", function(_, key)
+	if not taken[key] then return end
+	taken[key] = nil
+	ns.debug("flyout block: %s released", key)
+	lower()
+end)
+
+local function readyPulse()
+	if pulseReady or InCombatLockdown() then return end
+	pulseReady = true
+	watch:SetPropagateKeyboardInput(true)
+	watch:EnableGamePadStick(true)
+	keyBlock:SetPropagateKeyboardInput(false)
+	keyBlock:EnableGamePadButton(true)
+	hookFlyouts()
+end
+readyPulse()
+ns.On("PLAYER_REGEN_ENABLED", readyPulse)
+-- The game's gamepad bars may load after us.
+ns.On("ADDON_LOADED", function() if pulseReady then hookFlyouts() end end)
+ns.On("PLAYER_ENTERING_WORLD", function() if pulseReady then hookFlyouts() end end)
+
+-- /fct flyoutblock [on|off]: the block for this session; no word says which.
+function ns.commands.flyoutblock(args)
+	local word = args and args[1]
+	if word == "on" or word == "off" then blockOn = word == "on" end
+	updateWatch()
+	ns.log(blockOn and L.ON or L.OFF)
+end
 
 -- Every pick the snippets record (r<id>l, in combat too) is saved for this character with its slot's action, and the
 -- buttons showing the ring's live icon redraw. A cleared attribute (applyNow rewriting) changes nothing.

@@ -4,7 +4,7 @@
 -- (open, release pick, toggle, slot tap, catcher, guard), a ring on a routed face cell and on a touch button, in
 -- combat too, Healer mode (kinds, attributes, units, pick skips, native copy and its undo, touch), the native sticks
 -- (pass and block keep only the aiming stick's twin from the game, open and after the close), deleting a ring
--- clearing every binding, the db repair, the stick keys (a held ring's, a fight's) and the flyout shield, and the mouse
+-- clearing every binding, the db repair, the stick keys (a held ring's, a fight's), the flyout pulse block, and the mouse
 -- on an open ring (hover, tooltip, click, a held ring's release) with View.lua loaded.
 local here = (arg and arg[0] or ""):match("^(.*)[/\\]") or "."
 local dir = here .. "/.."
@@ -1104,92 +1104,92 @@ do
 	assert(Rings.Delete(second.id))
 end
 
--- The shield: up only while a game flyout is open, the keys are on by us and no ring of ours is open. It takes the
--- stick direction keys (the flyout closes on any button) and hands every other press on.
-local shield = frames.ForeverControllerTweaksRingShield
-local flyout = frame("GamepadSpellFlyout")
-flyout.shown = false
-Rings.UpdateShield()
-local function takes(key) return shield.scripts.OnGamePadButtonDown(shield, key) == false end
-check(shield.padButtons and shield.strata == "FULLSCREEN_DIALOG" and not shield.mouse and not shield.shown, "shield: set up out of combat, above the flyouts, no mouse, down")
-check(takes("PADRSTICKUP") and takes("PADRSTICKLEFT") and takes("PADLSTICKDOWN") and takes("PADLSTICKRIGHT"), "shield: takes both sticks' direction keys")
-check(not (takes("PAD1") or takes("PAD2") or takes("PADRSTICK") or takes("PADDRIGHT") or takes("PADLTRIGGER")), "shield: hands A, B, the stick presses and every other button on")
-cells(false)
-flyout:Show()
-check(not shield.shown, "shield: a flyout open, the keys off: down")
-cells(true)
-check(shield.shown, "shield: the keys standing on with a flyout open: up")
-ns.Fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-check(shield.shown, "shield: in the fight: up")
-flyout:Hide()
-check(not shield.shown, "shield: the flyout closed: down")
-flyout:Show()
-check(shield.shown, "shield: in combat, a flyout opened again: up")
-open()
-check(not shield.shown, "shield: a ring of ours open: down, its keys reach its bindings")
-press("PAD2", true)
-nextFrame()
-check(shield.shown, "shield: our ring closed, the flyout still open: up")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
-cells(false)
-check(W.cvars[AXIS] == "0" and not shield.shown, "shield: no ring on a cell, the keys back: down")
-W.cvars[AXIS] = "1"
-cells(true)
-ns.Fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-check(not shield.shown, "shield: the player's own keys on: down, the flyout as the player has it")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
--- The return value is checked, not assumed: the witness under the shield must see the first other press it passes on.
-local witness = frames.ForeverControllerTweaksRingWitness
-local function seen(key) witness.scripts.OnGamePadButtonDown(witness, key) end
-local function logged(text) for _, line in ipairs(printed) do if line:find(text, 1, true) then return true end end end
-check(witness.padButtons and witness.propagate == true and witness.strata == "BACKGROUND" and not witness.shown, "witness: set up out of combat, propagating, down with the shield")
-W.cvars[AXIS] = "0"
-ns.Fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-check(shield.shown and witness.shown, "witness: up with the shield")
-check(not takes("PAD2"), "witness: the shield hands B on")
-nextFrame()
-check(not shield.shown and not witness.shown and logged("off for this session"), "witness: B never reached it: the shield off for the session, said once")
-flyout:Hide()
-flyout:Show()
-check(not shield.shown, "witness: off stays off, a flyout opened again")
-ns.commands.shieldtest()
-check(logged("out of combat only") and not shield.shown, "shieldtest: refused in combat")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
-flyout:Hide()
-ns.commands.shieldtest()
-check(shield.shown and witness.shown and logged("for 5 seconds"), "shieldtest: out of combat, both up with no flyout needed")
-check(not takes("PAD1") and takes("PADRSTICKUP"), "shieldtest: A handed on, a stick key kept")
-seen("PAD1")
-nextFrame()
-check(not shield.shown and logged("PAD1 passed on") and logged("(PADRSTICKUP) was kept"), "shieldtest: A passed, the stick push kept, reported; both down after")
-ns.commands.shieldtest()
-takes("PAD1")
-nextFrame()
-check(logged("PAD1 was kept") and logged("no stick key came"), "shieldtest: A not seen: reported kept, the shield off")
-ns.commands.shieldtest()
-nextFrame()
-check(logged("no button press seen"), "shieldtest: nothing pressed: nothing settled, checked again in the next fight")
-flyout:Show()
-ns.Fire("PLAYER_REGEN_DISABLED")
-W.combat = true
-check(shield.shown, "witness: unsettled again, the shield back up in the fight")
-takes("PAD1")
-seen("PAD1")
-nextFrame()
-check(shield.shown, "witness: A reached it: the shield stays")
-takes("PAD2")
-nextFrame()
-check(shield.shown, "witness: checked once: later presses aren't looked for")
-W.combat = false
-ns.Fire("PLAYER_REGEN_ENABLED")
-flyout:Hide()
-W.cvars[AXIS] = "0"
+-- The flyout pulse block: keyBlock up for the one stick event that nears a stick key's threshold, moving out, while a
+-- game flyout is open, our keys are on and no ring of ours is open; it takes that stick key and goes down at once, and
+-- never goes down while another key it took is still held (the game sends that key's up only to it).
+do
+	local watch, keyBlock = frames.ForeverControllerTweaksRingFlyoutWatch, frames.ForeverControllerTweaksRingFlyoutBlock
+	local flyout = frame("GamepadSpellFlyout")
+	flyout.shown = false
+	ns.Fire("ADDON_LOADED", "Blizzard_GamepadActionBars")
+	local function stick(name, x, y) watch.scripts.OnGamePadStick(watch, name, x, y) end
+	-- Whether keyBlock was up to take the press or the release.
+	local function key(k, isDown)
+		if not keyBlock.shown then return false end
+		keyBlock.scripts[isDown and "OnGamePadButtonDown" or "OnGamePadButtonUp"](keyBlock, k)
+		return true
+	end
+	local function endFrame() if watch.shown then watch.scripts.OnUpdate(watch, 0) end end
+	local function debugged(text) for _, line in ipairs(ns.db.debugLog) do if line:find(text, 1, true) then return true end end end
+	ns.db.options.debug = true
+	check(watch.stickOn and watch.propagate == true and not watch.padButtons and watch.strata == "BACKGROUND" and not watch.mouse, "flyout block: watch sees the sticks only and hands them on")
+	check(keyBlock.padButtons and keyBlock.propagate == false and not keyBlock.stickOn and keyBlock.strata == "FULLSCREEN_DIALOG" and not keyBlock.mouse, "flyout block: keyBlock takes buttons, above the flyouts, no mouse")
+	cells(true)
+	check(W.cvars[AXIS] == "1" and not watch.shown and not keyBlock.shown, "flyout block: no flyout open: both down")
+	flyout:Show()
+	check(watch.shown and not keyBlock.shown, "flyout block: a flyout open: watch up, keyBlock down")
+	stick("Right", 0, 0.2)
+	check(not keyBlock.shown, "flyout block: a small push: nothing")
+	stick("Right", 0, 0.4)
+	check(keyBlock.shown, "flyout block: nearing the threshold, moving out: keyBlock up")
+	check(key("PADRSTICKUP", true) and not keyBlock.shown and debugged("caught PADRSTICKUP, raised at 0.40"), "flyout block: the stick key caught, keyBlock down at once, logged with the value")
+	endFrame()
+	stick("Right", 0, 0.8)
+	check(not keyBlock.shown, "flyout block: held out past it: no new pulse")
+	stick("Right", 0, 0.45)
+	check(not keyBlock.shown, "flyout block: coming back in: no pulse")
+	stick("Right", 0, 0.1)
+	stick("Right", 0, 0.42)
+	check(keyBlock.shown, "flyout block: back under the release point, out again: up")
+	endFrame()
+	check(not keyBlock.shown and debugged("no PADRSTICKUP key this frame at 0.42"), "flyout block: no key that frame: down at its end, logged")
+	-- The trigger in a pulse frame: taken, so keyBlock stays until its release, through the frame's end and the flyout's close.
+	stick("Right", 0.45, 0.1)
+	check(key("PADLTRIGGER", true) and debugged("held PADLTRIGGER"), "flyout block: L2 in the pulse frame: taken, logged")
+	endFrame()
+	check(keyBlock.shown, "flyout block: the frame's end: still up, L2 still down")
+	check(key("PADRSTICKRIGHT", true) and keyBlock.shown, "flyout block: a stick key meanwhile: caught, still up for L2")
+	flyout:Hide()
+	check(keyBlock.shown and not watch.shown, "flyout block: the flyout closed: watch down, keyBlock up for L2's release")
+	ns.commands.flyoutblock({ "off" })
+	check(keyBlock.shown, "flyout block: switched off: keyBlock still up for L2's release")
+	check(key("PADLTRIGGER", false) and not keyBlock.shown, "flyout block: L2's release goes to keyBlock, then down")
+	ns.commands.flyoutblock({ "on" })
+	-- Our keys off: no pulse.
+	cells(false)
+	flyout:Show()
+	stick("Right", 0, 0.45)
+	check(W.cvars[AXIS] == "0" and watch.shown and not keyBlock.shown, "flyout block: our keys off: no pulse")
+	stick("Right", 0, 0)
+	cells(true)
+	-- A ring of ours open: its keys reach its bindings.
+	open()
+	stick("Right", 0, 0.45)
+	check(ring.shown and not keyBlock.shown, "flyout block: a ring of ours open: no pulse")
+	press("PAD2", true)
+	nextFrame()
+	stick("Right", 0, 0)
+	stick("Right", 0, 0.45)
+	check(not ring.shown and keyBlock.shown, "flyout block: our ring closed, the flyout still open: pulses again")
+	endFrame()
+	-- /fct flyoutblock: off for the session, on again.
+	ns.commands.flyoutblock({ "off" })
+	stick("Right", 0, 0)
+	stick("Right", 0, 0.45)
+	check(not watch.shown and not keyBlock.shown and printed[#printed]:find("off for this session", 1, true), "flyoutblock off: watch down, no pulse, said")
+	ns.commands.flyoutblock({})
+	check(printed[#printed]:find("off for this session", 1, true), "flyoutblock: no word: says the state, changes nothing")
+	ns.commands.flyoutblock({ "on" })
+	check(watch.shown and printed[#printed]:find("on for this session", 1, true), "flyoutblock on: watch up again")
+	-- A flyout closed by a stick key that got past: logged as a leak.
+	stick("Right", 0, 0)
+	stick("Right", 0, 0.45)
+	endFrame()
+	stick("Right", 0, 0.6)
+	flyout:Hide()
+	check(not watch.shown and not keyBlock.shown and debugged("leaked? a flyout closed with PADRSTICKUP at 0.60"), "flyout block: a flyout closed with a stick out and no key caught: logged as a leak")
+	ns.db.options.debug = false
+end
 
 -- Stale pick: a held ring opened with its stick already pushed ignores that slot until the stick re-centres or moves
 -- to another one.

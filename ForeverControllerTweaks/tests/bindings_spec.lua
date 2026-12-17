@@ -284,4 +284,21 @@ do
 	UI.CloseAll()
 end
 
+-- Every back button the pad has a raw source for gets a row and a drawing position, whatever the family.
+local device = ns.Device.Current()
+local realFamily = device.family
+for _, family in ipairs({ "playstation", "xbox", "switch" }) do
+	device.family = family
+	b:Refresh()
+	for _, code in ipairs({ "P1", "P2", "P3", "P4" }) do
+		check(rowOf(code) and select(2, UI.Art()).pos[code], family .. ": " .. code .. " has a row and a position")
+	end
+end
+local realP3 = device.raw.P3
+device.raw.P3 = nil
+b:Refresh()
+check(rowOf("P3") == nil and rowOf("P4"), "no raw source for P3: no P3 row, P4 stays")
+device.raw.P3, device.family = realP3, realFamily
+b:Refresh()
+
 io.stdout:write(("bindings_spec: %d checks passed\n"):format(checks))
