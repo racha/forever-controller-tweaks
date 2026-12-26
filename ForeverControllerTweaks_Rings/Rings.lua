@@ -1707,11 +1707,33 @@ local function flyoutHidden()
 	updateWatch()
 end
 
+-- The game's own wheel closes on any OnGamePadButtonDown, a stick key too (FlyoutRadial.lua 259-278), and
+-- GamepadFlyoutMixin:OnShow (FlyoutRadial.lua 243-247) installs that handler with SetScript("OnGamePadButtonDown", self.OnGamePadButtonDown)
+-- on every open: SetScript drops any HookScript on OnGamePadButtonDown, so the handler is wrapped on the frame's
+-- own table instead, and OnShow re-installs the wrapper each time it shows. A stick key (PADLSTICK* / PADRSTICK*)
+-- is let through without scheduling the close; every other button closes the wheel as before, and the analog
+-- right stick still aims it through its axis binding. guarded keeps the frames already wrapped.
+local guarded = {}
+local function guardFlyout(flyout)
+	if guarded[flyout] then return true end
+	local original = flyout.OnGamePadButtonDown
+	if type(original) ~= "function" then return false end
+	guarded[flyout] = true
+	flyout.OnGamePadButtonDown = function(self, key)
+		if type(key) == "string" and key:match("^PAD[LR]STICK%u+$") then
+			ns.debug("wheel guard: %s left the wheel open", tostring(key))
+			return true
+		end
+		return original(self, key)
+	end
+	return true
+end
+
 local hooked = {}
 local function hookFlyouts()
 	for _, name in ipairs(FLYOUTS) do
 		local flyout = _G[name]
-		if flyout and flyout.HookScript and not hooked[name] and not InCombatLockdown() then
+		if flyout and flyout.HookScript and not hooked[name] and not InCombatLockdown() and guardFlyout(flyout) then
 			hooked[name] = true
 			flyout:HookScript("OnShow", updateWatch)
 			flyout:HookScript("OnHide", flyoutHidden)
