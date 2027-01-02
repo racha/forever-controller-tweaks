@@ -146,6 +146,7 @@ local function fillRow(row)
 		cell.icon:SetShown(cellEntry ~= nil)
 		ns.SlotView.HealerBadge(cell, not not (cellEntry and cellEntry.healer))
 		ns.SlotView.RingMarker(cell, ns.SlotView.MarksRing(cellEntry))
+		ns.SlotView.RotationMark(cell, ns.SlotView.IsRotation(cellEntry))
 	end
 end
 

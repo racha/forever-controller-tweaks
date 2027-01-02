@@ -507,7 +507,7 @@ w:Pad("PADDDOWN")
 w:Pad("PAD1")
 w.repeatKey, w.repeatDir = nil, nil
 check(ns.db.tweaks.lightBar == "custom" and rowOf("lightColor").label.font == "GameFontNormal" and not w.editing, "Custom lights its colour row")
-for _, node in ipairs(w.nodes) do if node.region.key == "cameraZoom" then w:Focus(node) end end
+for _, node in ipairs(w.nodes) do if node.region.key == "camera" then w:Focus(node) end end
 w:Select()
 check(w.editing == w.focus and tipActions() == "PADDLEFT+PADDRIGHT=" .. L.CHANGE .. ",PAD1=" .. L.DONE .. ",PAD2=" .. L.DONE, "a slider still grabs: D-pad Change, A Done, B Done: " .. tipActions())
 W.fire("GLOBAL_MOUSE_DOWN")
@@ -2078,8 +2078,8 @@ bindings.OnRefresh = redraw
 UI.CloseAll()
 
 
--- Camera zoom: the hold actions step on the press and keep moving while held; the Tweaks slider moves the camera by
--- the difference now and once at the next login, never past the game's limit.
+-- Camera zoom: the hold actions step on the press and keep moving while held; the Tweaks row's minus and plus
+-- move the camera now, saving nothing.
 do
 	local cam, moves = { zoom = 10 }, {}
 	function GetCameraZoom() return cam.zoom end
@@ -2087,9 +2087,7 @@ do
 	function CameraZoomOut(by) cam.zoom = cam.zoom + by moves[#moves + 1] = ("out %g"):format(by) end
 	function MoveViewInStart() moves[#moves + 1] = "in start" end
 	function MoveViewInStop() moves[#moves + 1] = "in stop" end
-	W.cvars.cameraDistanceMaxZoomFactor = "2"
 	local T = ns.Tweaks
-	check(T.CameraMax() == 30 and T.Get("cameraZoom") == nil, "zoom: the limit is the game's (factor x 15 yards); untouched it is nil")
 	check(ns.Actions.Find("hold:zoomin") and ns.Actions.Find("hold:zoomout") and ns.Actions.Find("hold:zoomin").category == "Misc", "zoom: Zoom in and Zoom out are Misc hold actions")
 	local zin = _G.ForeverControllerTweaksZoomIn
 	zin.scripts.OnClick(zin, "LeftButton", true)
@@ -2111,19 +2109,52 @@ do
 	zin.scripts.OnClick(zin, "RightButton", false)
 	check(table.concat(moves, ",") == "in 1", "zoom: a tap (touch button, ring) is one step")
 	cam.zoom, moves = 10, {}
-	T.Set("cameraZoom", 25)
-	check(T.Get("cameraZoom") == 25 and cam.zoom == 25 and moves[1] == "out 15", "zoom: the setting moves the camera by the difference: " .. tostring(T.Get("cameraZoom")) .. " " .. cam.zoom .. " " .. table.concat(moves, ","))
-	T.Set("cameraZoom", 99)
-	check(cam.zoom == 30, "zoom: never past the game's limit")
-	T.Set("cameraZoom", 5)
-	check(cam.zoom == 5 and moves[#moves] == "in 25", "zoom: in by the difference")
-	check(T.Repair({ cameraZoom = "x" }).cameraZoom == nil and T.Repair({ cameraZoom = 12.4 }).cameraZoom == 12 and T.Repair({ cameraZoom = -3 }).cameraZoom == nil, "zoom: repair keeps whole yards in range, else nil")
-	ns.db.tweaks.cameraZoom = nil
+	-- An old save's distance: gone with the load repair, and no world entry or fight's end moves the camera.
+	ns.db.tweaks.cameraZoom = 25
+	ns.Fire("FCT_READY")
+	W.fire("PLAYER_ENTERING_WORLD")
+	W.advance(2)
+	W.fire("PLAYER_REGEN_ENABLED")
+	W.advance(2)
+	check(#moves == 0 and T.Get("cameraZoom") == nil and T.Repair({ cameraZoom = 25 }).cameraZoom == nil, "zoom: an old saved distance is dropped and moves nothing: " .. table.concat(moves, ","))
+
+	-- One synced from an older build: nothing moves, and it isn't kept to go out again; a newer build's key is.
+	ns.Sync.PutAll({ tweaks = { cameraZoom = 20, future = 7 } })
+	W.advance(2)
+	check(#moves == 0 and T.Get("cameraZoom") == nil and ns.Sync.Sections(ns.db).tweaks.cameraZoom == nil and ns.Sync.Sections(ns.db).tweaks.future == 7, "zoom: a synced distance moves nothing and is dropped: " .. table.concat(moves, ","))
+
+	local function saved()
+		local out = {}
+		for key, value in pairs(ns.db.tweaks) do out[#out + 1] = key .. "=" .. tostring(value) end
+		table.sort(out)
+		return table.concat(out, ",")
+	end
+	local before = saved()
 	UI.TweaksTab.Open()
 	local tab = UI.Current()
-	local row
-	for _, node in ipairs(tab.nodes) do if node.region.key == "cameraZoom" then row = node.region end end
-	check(row and row.control.value.text == "5 yd", "zoom: the slider shows where the camera is when nothing is saved: " .. tostring(row and row.control.value.text))
+	local function cameraNode() for _, node in ipairs(tab.nodes) do if node.region.key == "camera" then return node end end end
+	local buttons, value = cameraNode().region.control.buttons, cameraNode().region.control.value
+	check(value.text == "10 yd", "zoom: the row shows where the camera is: " .. tostring(value.text))
+	buttons[1].scripts.OnClick(buttons[1])
+	check(table.concat(moves, ",") == "out 2" and value.text == "12 yd", "zoom: plus moves it a step out: " .. table.concat(moves, ","))
+	buttons[-1].scripts.OnClick(buttons[-1])
+	check(table.concat(moves, ",") == "out 2,in 2" and value.text == "10 yd", "zoom: minus a step in: " .. table.concat(moves, ","))
+	cam.zoom = 9
+	W.advance(0.6)
+	check(value.text == "9 yd", "zoom: read again once the camera has settled: " .. value.text)
+	moves = {}
+	tab:Focus(cameraNode())
+	tab:Pad("PAD1")
+	tab:Pad("PADDRIGHT")
+	tab.repeatKey, tab.repeatDir = nil, nil
+	tab:Pad("PADDLEFT")
+	tab.repeatKey, tab.repeatDir = nil, nil
+	check(table.concat(moves, ",") == "out 2,in 2" and tab.focus == cameraNode(), "zoom: grabbed, D-pad right is plus and left is minus: " .. table.concat(moves, ","))
+	check(saved() == before, "zoom: nothing is saved")
+	cam.zoom = nil
+	tab:Refresh()
+	check(value.text == "–", "zoom: a dash when the game doesn't say")
+	cam.zoom = 10
 	UI.CloseAll()
 end
 

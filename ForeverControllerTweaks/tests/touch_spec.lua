@@ -178,12 +178,15 @@ ns.Device = { Current = function() return { key = "054c/0ce6" } end, SwapTargets
 ns.SlotView = { New = function(parent)
 	local view = new(nil, parent)
 	function view:SetSlot(slot, icon) self.slot, self.fallback = slot, icon end
+	function view:SetSpell(spell, waiting) self.spell, self.waiting = spell, waiting end
 	function view:SetPressed(pressed, byMouse) self.pressed, self.byMouse = pressed, byMouse end
 	function view:SetShape(shape) self.shape = shape end
 	function view:SetHovered(hovered) self.hovered = hovered end
 	view.text = new(nil, view)
 	return view
-end, HealerBadge = function(frame, shown) frame.badge = shown end, EntryIcon = function(entry) return entry and entry.icon end, RingMarker = function(frame, shown) frame.marker = shown end, MarksRing = function(entry) return not not (entry and entry.kind == "ring") end }
+end, HealerBadge = function(frame, shown) frame.badge = shown end, EntryIcon = function(entry) return entry and entry.icon end, RingMarker = function(frame, shown) frame.marker = shown end, MarksRing = function(entry) return not not (entry and entry.kind == "ring") end,
+	AfterBadge = function(view, icon) view.after = icon end, EntryAfter = function(entry) return entry and entry.kind == "rotation" and 6222 or nil end,
+	EntrySpell = function(entry) return entry and entry.kind == "rotation" and 686 or nil, entry and entry.kind == "rotation" end }
 for _, file in ipairs({ "Face.lua", "Actions.lua" }) do assert(loadfile(dir .. "/" .. file))("ForeverControllerTweaks", ns) end
 ns.Fire("ADDON_LOADED", "ForeverControllerTweaks")
 -- A module file as the game loads it: its own addon name and private table; it reads the core's namespace global.
@@ -263,6 +266,20 @@ check(Touch.Button("left", 2).attrs.type == "macro" and Touch.Button("left", 2).
 check(Touch.Button("left", 2).view.slot == nil and Touch.Button("left", 2).view.fallback == ns.Actions.Find("face:jump").icon, "touch: a face action draws its icon")
 check(select(2, Touch.SetEntry("left", 3, { id = "addon:X", name = "X", disabled = true, note = "needs a key binding" })) == "needs a key binding", "touch: Lua binding refused")
 check(not Touch.SetEntry("up", 1, ns.Actions.Find("face:jump")) and not Touch.SetEntry("left", 13, ns.Actions.Find("face:jump")), "touch: unknown button refused")
+-- The spell after a rotation's next one: on the button that holds the rotation, gone with it.
+check(view.after == nil and Touch.Button("left", 2).view.after == nil, "touch: no after badge on other entries")
+local rotationView = Touch.Button("left", 2).view
+assert(Touch.SetEntry("left", 2, { id = "rotation:1", name = "Rotation: Test", icon = 5, kind = "rotation" }))
+check(rotationView.spell == 686 and rotationView.waiting == true and view.spell == nil and not view.waiting, "touch: a rotation's button gets its spell, another none")
+check(rotationView.after == 6222, "touch: a rotation's button shows the spell after next")
+rotationView.after = nil
+ns.Fire("FCT_ROTATION_ICON")
+check(rotationView.after == 6222, "touch: drawn again with the rotation's icon")
+assert(Touch.SetEntry("left", 2, nil))
+check(rotationView.after == nil and rotationView.spell == nil, "touch: a cleared button loses both")
+assert(Touch.SetEntry("left", 2, { id = "rotation:1", name = "Rotation: Test", icon = 5, kind = "rotation" }))
+assert(Touch.SetEntry("left", 2, ns.Actions.Find("face:jump")))
+check(rotationView.after == nil and rotationView.spell == nil, "touch: another entry loses both")
 -- The player's own change to a touch slot: given up as is, a new slot taken.
 W.slots[leftSlot] = { kind = "spell", id = 4321 }
 ns.Fire("PLAYER_ENTERING_WORLD")

@@ -16,7 +16,7 @@ function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 local created = {}
 local Mock = {}
 local NOOP = {}
-for name in ("SetScale SetFrameStrata SetDesaturated SetColorTexture SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent AddMaskTexture SetTexCoord SetLooping SetOrder SetDuration SetSmoothing SetFromAlpha SetToAlpha"):gmatch("%S+") do NOOP[name] = function() end end
+for name in ("SetFrameStrata SetDesaturated SetColorTexture SetDrawBling SetDrawEdge SetEdgeTexture SetDrawSwipe SetSwipeColor SetUsingParentLevel SetJustifyH RegisterEvent AddMaskTexture SetTexCoord SetLooping SetOrder SetDuration SetSmoothing SetFromAlpha SetToAlpha"):gmatch("%S+") do NOOP[name] = function() end end
 Mock.__index = function(_, k) return rawget(Mock, k) or NOOP[k] end
 local function mock(fields)
 	local o = setmetatable(fields or {}, Mock)
@@ -36,6 +36,8 @@ function Mock:GetFrameLevel() return 3 end
 function Mock:SetSize(w, h) self.w, self.h = w, h end
 function Mock:GetSize() return self.w or 0, self.h or 0 end
 function Mock:GetWidth() return self.w or 0 end
+function Mock:SetScale(scale) self.scale = scale end
+function Mock:GetEffectiveScale() return self.effective or 1 end
 function Mock:EnableMouse(v) self.mouse = v end
 function Mock:SetScript(name, fn) self[name] = fn end
 function Mock:ClearAllPoints() self.points = {} end
@@ -234,6 +236,167 @@ view.OnSizeChanged(view)
 check(pressed() == "40 -2 squareslot-border-pressed", "resized to expanded (40) while pressed: the press follows the size (got " .. pressed() .. ")")
 check(view.points.CENTER == nil, "the caller's anchor is never written")
 
+-- A view without an action shows a spell's cooldown and tint, with the native calls.
+do
+	local SECRET = setmetatable({}, { __eq = function() error("compared") end, __lt = function() error("compared") end })
+	function issecretvalue(value) return rawequal(value, SECRET) end
+	local cooldowns, usable = { [686] = "s686", [172] = "s172" }, { true, false }
+	C_Spell = { GetSpellCooldownDuration = function(id) return cooldowns[id] end, IsSpellUsable = function() return usable[1], usable[2] end }
+	local v = SlotView.New(parent)
+	v:SetSize(40, 40)
+	v:SetSlot(nil, 1)
+	check(v.cooldown.duration == nil and v.icon.color == "1 1 1", "spell: none set, a plain icon")
+	v:SetSpell(686)
+	check(v.cooldown.duration == "s686" and v.icon.color == "1 1 1" and v.cooldown.hideNumbers == false, "spell: its cooldown, countdown numbers by the setting")
+	check(v.cooldown.swipe:find("TempPortraitAlphaMask"), "spell: a round sweep on a round slot")
+	local calls = 0
+	local real = { SetCooldownFromDurationObject = Mock.SetCooldownFromDurationObject, Clear = Mock.Clear, SetVertexColor = Mock.SetVertexColor, SetAtlas = Mock.SetAtlas, SetTexture = Mock.SetTexture }
+	local function count(run)
+		for name, fn in pairs(real) do Mock[name] = function(...) calls = calls + 1 return fn(...) end end
+		calls = 0
+		run()
+		for name, fn in pairs(real) do Mock[name] = fn end
+		return calls
+	end
+	check(count(function() v:SetSpell(686) v:SetSlot(nil, 1) end) == 0, "spell: the same again writes nothing: " .. calls)
+	-- Only the icon changes: no new styling, but callers hear of it.
+	local gen = v.generation
+	check(count(function() v:SetSlot(nil, 2) end) == 1 and v.icon.file == 2 and v.generation > gen, "icon only: one write: " .. calls)
+	check(count(function() v:SetSlot(nil, nil) end) > 1 and count(function() v:SetSlot(nil, 2) end) > 1, "icon only: to and from none it is styled again")
+	check(v.cooldown.duration == "s686", "spell: kept over a full draw")
+	v:SetSpell(172)
+	check(v.cooldown.duration == "s172", "spell: another one's cooldown")
+	cooldowns[172] = nil
+	fire("SPELL_UPDATE_COOLDOWN")
+	check(v.cooldown.duration == nil, "spell: SPELL_UPDATE_COOLDOWN: over")
+	cooldowns[172] = "gcd"
+	fire("ACTIONBAR_UPDATE_COOLDOWN")
+	check(v.cooldown.duration == "gcd", "spell: ACTIONBAR_UPDATE_COOLDOWN")
+	usable = { false, true }
+	fire("SPELL_UPDATE_USABLE")
+	check(v.icon.color == "0.5 0.5 1", "spell: too little mana")
+	usable = { false, false }
+	fire("ACTION_USABLE_CHANGED")
+	check(v.icon.color == "0.4 0.4 0.4", "spell: not usable")
+	-- Usable again only once that has lasted: at the edge of a resource the answer flickers.
+	local timers = {}
+	C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+	local function later() while timers[1] do table.remove(timers, 1)() end end
+	check(count(function()
+		usable = { true, false }
+		fire("SPELL_UPDATE_USABLE")
+	end) == 0 and #timers == 1, "spell: usable again: not at once")
+	usable = { false, false }
+	fire("SPELL_UPDATE_USABLE")
+	later()
+	check(v.icon.color == "0.4 0.4 0.4", "spell: a flicker leaves it grey")
+	usable = { true, false }
+	fire("SPELL_UPDATE_USABLE")
+	fire("SPELL_UPDATE_USABLE")
+	check(#timers == 1, "spell: one wait at a time")
+	later()
+	check(v.icon.color == "1 1 1", "spell: usable for longer")
+	-- Waiting is grey whatever the game says, and gone at once.
+	v:SetSpell(172, true)
+	check(v.icon.color == "0.4 0.4 0.4" and v.cooldown.duration == "gcd", "waiting: grey, with its sweep")
+	fire("SPELL_UPDATE_USABLE")
+	check(v.icon.color == "0.4 0.4 0.4" and count(function() v:SetSpell(172, true) end) == 0, "waiting: stays, and the same again writes nothing")
+	v:SetSlot(nil, 3)
+	check(v.icon.color == "0.4 0.4 0.4", "waiting: kept with another icon")
+	v:SetSlot(nil, 2)
+	check(count(function() v:SetSpell(172, false) end) == 1 and v.icon.color == "1 1 1", "waiting: over: one write")
+	v:SetSpell(nil, true)
+	check(v.icon.color == "1 1 1", "waiting: no spell, no grey")
+	v:SetSpell(172)
+	for _, answer in ipairs({ { SECRET, SECRET }, { false, SECRET }, {} }) do
+		usable = { false, false }
+		fire("SPELL_UPDATE_USABLE")
+		v.icon.color, usable = nil, answer
+		fire("SPELL_UPDATE_USABLE")
+		later()
+		check(v.icon.color == "1 1 1", "spell: a secret or missing answer: no tint")
+	end
+	-- Hidden it waits, shown again it looks.
+	v:Hide()
+	cooldowns[172], usable = "later", { false, false }
+	fire("SPELL_UPDATE_COOLDOWN")
+	check(v.cooldown.duration == "gcd", "spell: hidden, nothing drawn")
+	v:Show()
+	check(v.cooldown.duration == "later" and v.icon.color == "0.4 0.4 0.4", "spell: shown again, it looks")
+	v:SetSpell(nil)
+	check(v.cooldown.duration == nil and v.icon.color == "1 1 1", "spell: taken away: a plain icon")
+	-- An action has its own look, whatever spell is set.
+	actions[7] = { texture = 4, usable = true, cooldown = "cd7", count = "" }
+	v:SetSpell(172)
+	v:SetSlot(7, 2)
+	check(v.cooldown.duration == "cd7" and v.icon.color == "1 1 1", "spell: an action's own look")
+	v:SetSlot(7, 3)
+	check(v.icon.file == 4, "icon only: not over an action's icon")
+	cooldowns[172] = "other"
+	fire("SPELL_UPDATE_COOLDOWN")
+	check(v.cooldown.duration == "cd7" and count(function() v:SetSpell(nil) end) == 0, "spell: nothing of it on an action")
+	local usableAction, asked = C_ActionBar.IsUsableAction, 0
+	C_ActionBar.IsUsableAction = function(...) asked = asked + 1 return usableAction(...) end
+	fire("SPELL_UPDATE_USABLE")
+	check(asked == 0, "spell: its events ask nothing of actions")
+	C_ActionBar.IsUsableAction = usableAction
+	C_Spell.GetSpellCooldownDuration = nil
+	v:SetSlot(nil, 2)
+	v:SetSpell(686)
+	check(v.cooldown.duration == nil, "spell: a client without the call: no sweep, no error")
+	v:Hide()
+	C_Spell, C_Timer, issecretvalue, actions[7] = nil, nil, nil, nil
+end
+
+-- A ring's button shows the cooldown of the slot it shows, a spell's or an item's, without a tint; it follows that slot.
+do
+	local SECRET = setmetatable({}, { __eq = function() error("compared") end, __lt = function() error("compared") end, __le = function() error("compared") end })
+	function issecretvalue(value) return rawequal(value, SECRET) end
+	local cooldowns, item = { [172] = "s172", [118] = "s118" }, { 100, 60, true }
+	C_Spell = { GetSpellCooldownDuration = function(id) return cooldowns[id] end, IsSpellUsable = function() return false, false end }
+	C_Item = { GetItemCooldown = function(id) if id == 118 then return item[1], item[2], item[3] end end }
+	C_DurationUtil = { CreateDuration = function() return { SetTimeFromStart = function(self, start, duration) self.time = start .. "+" .. duration end } end }
+	local kind, id
+	ns.Rings = { LiveSource = function(ring) if ring == 3 then return kind, id end end }
+	local entry = { id = "ring:3", kind = "ring", icon = 8 }
+	local v = SlotView.New(parent)
+	v:SetSize(40, 40)
+	v:SetSlot(nil, 1)
+	local function shown(newKind, newId)
+		kind, id = newKind, newId
+		v:SetSpell(SlotView.EntrySpell(entry))
+		local duration = v.cooldown.duration
+		return type(duration) == "table" and duration.time or duration
+	end
+	check(shown("spell", 172) == "s172" and v.icon.color == "1 1 1" and v.cooldown.hideNumbers == false, "ring: its shown spell's sweep and countdown, no tint")
+	cooldowns[172] = nil
+	fire("SPELL_UPDATE_COOLDOWN")
+	check(v.cooldown.duration == nil, "ring: the spell's cooldown over")
+	cooldowns[172] = "s172"
+	check(shown("item", 118) == "100+60", "ring: another slot, an item's sweep")
+	item = { 200, 30, true }
+	fire("BAG_UPDATE_COOLDOWN")
+	check(v.cooldown.duration.time == "200+30", "ring: BAG_UPDATE_COOLDOWN")
+	check(shown("spell", 118) == "s118" and shown("item", 118) == "200+30", "ring: a spell and an item of one number are told apart")
+	for _, times in ipairs({ { 0, 0, true }, { 200, 30, false }, { SECRET, SECRET, true }, { 200, 30, SECRET }, {} }) do
+		item = { 200, 30, true }
+		fire("BAG_UPDATE_COOLDOWN")
+		item = times
+		fire("BAG_UPDATE_COOLDOWN")
+		check(v.cooldown.duration == nil, "ring: an item that is ready, on hold, secret or unknown: no sweep")
+	end
+	shown("spell", 172)
+	check(shown(nil, nil) == nil and v.icon.color == "1 1 1", "ring: a fixed icon or an empty slot: none")
+	shown("spell", 172)
+	ns.Rotations = { LiveSpell = function() return 172 end, LiveWaiting = function() return false end }
+	v:SetSpell(SlotView.EntrySpell({ id = "rotation:3", kind = "rotation" }))
+	check(v.icon.color == "0.4 0.4 0.4", "ring: a rotation after it with the same spell is tinted")
+	ns.Rotations, ns.Rings = nil, nil
+	check(SlotView.EntrySpell(entry) == nil, "ring: none without the module")
+	v:Hide()
+	C_Spell, C_Item, C_DurationUtil, issecretvalue = nil, nil, nil, nil
+end
+
 -- An error stops the refreshes with one chat line; the view keeps its last look.
 view:SetPressed(false)
 view:SetSlot(5, 999)
@@ -271,12 +434,98 @@ ns.db.ringMarker = false
 check(not ns.SlotView.MarksRing(ringEntry), "marker: the setting turns it off")
 ns.db, ns.Rings = nil, nil
 
+-- The two marks in the top right corner: 14, out 4, over everything on the cell; each made on first use.
+for _, one in ipairs({ { "HealerBadge", "healerBadge", "groupfinder-icon-role-micro-heal" }, { "RotationMark", "rotationMark", "UI-RefreshButton" } }) do
+	local name, key, atlas = one[1], one[2], one[3]
+	local cell = mock()
+	SlotView[name](cell, false)
+	check(cell[key] == nil, name .. ": nothing made while not shown")
+	SlotView[name](cell, true)
+	local mark = cell[key]
+	local at = mark.points.TOPRIGHT
+	check(mark.shown and mark.atlas == atlas and mark.w == 14 and mark.h == 14 and mark.layer == "OVERLAY" and mark.sub == 7 and at[1] == cell and at[3] == 4 and at[4] == 4, name .. ": the game's art on the corner")
+	SlotView[name](cell, false)
+	check(not mark.shown and not (cell.healerBadge and cell.rotationMark), name .. ": hidden again, the other one untouched")
+end
+check(SlotView.IsRotation({ id = "rotation:3", kind = "rotation" }) == true and SlotView.IsRotation({ id = "ring:3", kind = "ring" }) == false and SlotView.IsRotation({ id = "spell:3", kind = "spell", healer = true }) == false and SlotView.IsRotation(nil) == false, "rotation mark: rotations only, also without the module")
+
 -- A binding's icon: a ring's live icon (Rings.LiveIcon) while the Rings module is loaded, else the entry's own.
 check(ns.SlotView.EntryIcon({ id = "spell:133", icon = 7 }) == 7 and ns.SlotView.EntryIcon(nil) == nil, "entry icon: an action's own")
 check(ns.SlotView.EntryIcon({ id = "ring:3", kind = "ring", icon = 8 }) == 8, "entry icon: a ring without the Rings module, the stored copy")
 ns.Rings = { LiveIcon = function(id) return "live" .. id end }
 check(ns.SlotView.EntryIcon({ id = "ring:3", kind = "ring", icon = 8 }) == "live3", "entry icon: a ring's live icon")
 ns.Rings = nil
+
+-- The spell after a rotation's next one: only while the Rotations module is loaded and has one.
+local rotation = { id = "rotation:3", kind = "rotation", icon = 9 }
+check(ns.SlotView.EntryAfter(rotation) == nil and ns.SlotView.EntryAfter(nil) == nil and ns.SlotView.EntryIcon(rotation) == 9, "after: nothing without the Rotations module")
+ns.Rotations = { AfterIcon = function(id) return id == 3 and 686 or nil end, LiveIcon = function(id) return "live" .. id end }
+check(ns.SlotView.EntryAfter(rotation) == 686 and ns.SlotView.EntryIcon(rotation) == "live3", "after: the rotation's")
+check(ns.SlotView.EntryAfter({ id = "rotation:4", kind = "rotation" }) == nil and ns.SlotView.EntryAfter({ id = "spell:3", kind = "spell" }) == nil and ns.SlotView.EntryAfter({ id = "ring:3", kind = "ring" }) == nil, "after: none for a rotation without one, or for another entry")
+ns.Rotations = nil
+
+ns.Rotations = { LiveSpell = function(id) return id == 3 and 686 or nil end, LiveWaiting = function(id) return id == 3 end }
+check(select(2, SlotView.EntrySpell(rotation)) == true and select(2, SlotView.EntrySpell({ id = "rotation:4", kind = "rotation" })) == false, "spell: and whether it waits")
+check(SlotView.EntrySpell(rotation) == 686 and SlotView.EntrySpell({ id = "ring:3", kind = "ring" }) == nil and SlotView.EntrySpell(nil) == nil, "spell: a rotation's only")
+ns.Rotations = nil
+check(SlotView.EntrySpell(rotation) == nil, "spell: none without the module")
+-- Its badge: a small slot in the view's shape on the body's top left corner.
+local screen = 1440
+function GetPhysicalScreenSize() return 2560, screen end
+local slot = SlotView.New(parent)
+slot:SetSize(38, 38)
+local made = #created
+SlotView.AfterBadge(slot, nil)
+check(slot.afterBadge == nil and #created == made, "badge: nothing made without an icon")
+SlotView.AfterBadge(slot, 686)
+local badge = slot.afterBadge
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+local function placed() return badge.points.CENTER[1] == slot.body and badge.points.CENTER[2] == "TOP" and badge.points.CENTER[3] == 0 and near(badge.points.CENTER[4] * badge.scale, -0.12 * badge.w) end
+check(badge and badge.shown and badge.parent == slot.text and badge.mouse == false and badge.icon.file == 686 and badge.icon.points.all == badge and badge.border.points.all == badge, "badge: over the slot's text layer, mouse off, icon and frame fill it")
+check(badge.mask.atlas == "CircleMask" and badge.mask.points.TOPLEFT[3] == 3 and badge.border.atlas == "gamepad-actionbar-circleslot-border-normal" and badge.border.layer == "OVERLAY", "badge: the circle slot's own mask and frame")
+check(badge.w == 38 and badge.scale == 0.4 and placed(), "badge: two fifths of the slot, at the middle of its top edge")
+check(badge.level == 9, "badge: a level over the text")
+slot.GetFrameLevel = function() return 20 end
+slot:Relevel()
+check(badge.level == 26 and slot.text.level == 25, "badge: follows the slot's level")
+slot.GetFrameLevel = nil
+
+-- The crossbar asks every frame: nothing is written while nothing changed.
+local writes = 0
+local function counted(run)
+	local kept = {}
+	for _, name in ipairs({ "SetAtlas", "SetTexture", "SetPoint", "SetSize", "SetScale", "SetShown", "Show", "Hide", "SetFrameLevel" }) do
+		local real = Mock[name]
+		kept[name] = real
+		Mock[name] = function(...) writes = writes + 1 return real(...) end
+	end
+	writes = 0
+	run()
+	for name, real in pairs(kept) do Mock[name] = real end
+	return writes
+end
+made = #created
+check(counted(function() for _ = 1, 5 do SlotView.AfterBadge(slot, 686) end end) == 0, "badge: the same again does nothing (" .. writes .. ")")
+SlotView.AfterBadge(slot, 172)
+check(badge.icon.file == 172 and #created == made and slot.afterBadge == badge, "badge: another spell, the same frame")
+slot:SetShape("square")
+SlotView.AfterBadge(slot, 172)
+check(badge.mask.atlas == "SquareMask" and badge.border.atlas == "gamepad-actionbar-squareslot-border-normal", "badge: square on a square slot")
+slot:SetSize(52, 52)
+SlotView.AfterBadge(slot, 172)
+check(badge.w == 52 and badge.scale == 0.4 and placed(), "badge: follows the slot's width")
+-- Never under 16 screen pixels; the UI is 768 units high at scale 1.
+slot:SetSize(24, 24)
+SlotView.AfterBadge(slot, 172)
+check(badge.scale == 0.4, "badge: two fifths is enough on a large screen")
+slot:SetSize(20, 20)
+screen, slot.effective = 768, 0.8
+SlotView.AfterBadge(slot, 172)
+check(near(badge.scale * 20 * 0.8, 16) and placed(), "badge: 16 pixels at least (got " .. badge.scale * 16 .. ")")
+SlotView.AfterBadge(slot, nil)
+check(not badge.shown and counted(function() SlotView.AfterBadge(slot, nil) end) == 0, "badge: hidden without an icon, once")
+SlotView.AfterBadge(slot, 172)
+check(badge.shown and badge.icon.file == 172, "badge: back with the same spell")
 
 -- /fct slotprobe: read only, safe without the Gamepad UI; it says what it couldn't find and how many lines it wrote.
 ns.db = { options = {} }

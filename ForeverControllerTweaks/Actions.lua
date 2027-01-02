@@ -38,7 +38,7 @@ local RANDOM_MOUNT = "random"
 -- GetActionInfo's id for "Summon random favorite mount", and the spell a macro casts for it.
 local RANDOM_MOUNT_ACTION, RANDOM_MOUNT_SPELL = 268435455, 150544
 
-Actions.CATEGORIES = { "Spells", "Items", "Mounts", "Macros", "Movement", "Targeting", "Combat", "Windows", "Misc", "AddOns", "Rings" }
+Actions.CATEGORIES = { "Spells", "Items", "Mounts", "Macros", "Movement", "Targeting", "Combat", "Windows", "Misc", "AddOns", "Rings", "Rotations" }
 
 -- Toggle FPS: no macro command shows the framerate, so the entry clicks this plain button. The framerate frame is a
 -- display only (no gamepad focus, nothing protected). There is no Open chat: opening the chat box from addon code
@@ -244,6 +244,16 @@ end
 local function castText(rank)
 	if rank.ranked and rank.sub ~= "" then return "/cast " .. rank.name .. "(" .. rank.sub .. ")" end
 	return "/cast " .. rank.name
+end
+
+-- What a secure button's "spell" attribute holds for a spell. The client ignores a mount cast by its spell id, without an
+-- error, so a mount goes by name, as a macro casts it. So does every spell without ranks: a class mount is a spellbook
+-- spell the journal may not list. A ranked spell keeps its id, which is the rank. fallback: a name for when the game
+-- gives none. Two mounts of one name can't be told apart this way.
+function Actions.CastName(id, fallback)
+	local rank = spellbook().byID[id]
+	if rank and rank.ranked and not call((C_MountJournal or {}).GetMountFromSpell, id) then return id end
+	return call(C_Spell.GetSpellName, id) or rank and rank.name or fallback or id
 end
 
 local function rankLabel(rank, i, count)
@@ -475,6 +485,7 @@ local function build()
 	gameEntries(add)
 	-- Rings.lua: "Open ring: <name>", one per ring the player made.
 	for _, entry in ipairs(ns.Rings and ns.Rings.Entries() or {}) do add(entry) end
+	for _, entry in ipairs(ns.Rotations and ns.Rotations.Entries() or {}) do add(entry) end
 
 	local categories = {}
 	for _, name in ipairs(Actions.CATEGORIES) do
@@ -1433,7 +1444,7 @@ function Actions.HoldButton(key)
 	return spec and spec.hold and _G[spec.hold] and spec.hold or nil
 end
 
-local DESCRIBE = { hold = "Hold action: held on a controller button, a toggle on a touch button or ring slot", spell = "Spell", pet = "Pet spell", item = "Item with a use effect", toy = "Toy", set = "Equipment set", mount = "Mount", macro = "Your macro", face = "Face action (press and hold)", bind = "Game key binding: takes the whole button, the same on every bar", ring = "Ring: hold the button, aim with the right stick, release to use (a touch button: tap)" }
+local DESCRIBE = { hold = "Hold action: held on a controller button, a toggle on a touch button or ring slot", spell = "Spell", pet = "Pet spell", item = "Item with a use effect", toy = "Toy", set = "Equipment set", mount = "Mount", macro = "Your macro", face = "Face action (press and hold)", bind = "Game key binding: takes the whole button, the same on every bar", ring = "Ring: hold the button, aim with the right stick, release to use (a touch button: tap)", rotation = "Rotation: each press casts the first spell of its list that is due" }
 
 function Actions.Describe(entry)
 	if entry.kind == "game" then return "Game command: " .. entry.payload.text end
@@ -1443,7 +1454,7 @@ end
 
 -- Actions owns the caches: the catalog is rebuilt lazily on the next read, the spellbook only after spells change.
 -- FCT_CATALOG_CHANGED(event) follows; Face and Touch rebuild texts only for TEXT_EVENTS.
-for _, event in ipairs({ "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "EQUIPMENT_SETS_CHANGED", "NEW_MOUNT_ADDED", "NEW_TOY_ADDED", "UPDATE_MACROS", "FCT_ACTIVE_CHANGED", "ADDON_LOADED", "UPDATE_BINDINGS", "FCT_RINGS_CHANGED" }) do
+for _, event in ipairs({ "SPELLS_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "EQUIPMENT_SETS_CHANGED", "NEW_MOUNT_ADDED", "NEW_TOY_ADDED", "UPDATE_MACROS", "FCT_ACTIVE_CHANGED", "ADDON_LOADED", "UPDATE_BINDINGS", "FCT_RINGS_CHANGED", "FCT_ROTATIONS_CHANGED" }) do
 	ns.On(event, function()
 		cache = nil
 		if event == "SPELLS_CHANGED" then book = nil end

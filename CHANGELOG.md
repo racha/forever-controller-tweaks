@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0-beta.1 — 2027-01-02
+
+### New: Rotations
+- **One button for a list of spells.** Each press casts the first spell on the list that is due, by its cooldown, your buffs and debuffs, combo points, rage or the number of enemies. You tap for every cast: nothing is cast without your press.
+- **Rotations tab:** start from a ready-made list for your class (damage and tank lists for all nine classes) or an empty one. Add, remove and reorder spells, and choose when each one is used: **When ready**, **Keep on target**, **Keep on me**, **With a buff** and more.
+- **Up to three further conditions per spell**, each of which can be turned round: in or out of a fight, in a group, moving, you have aggro, your health or mana, the target's health, boss or elite, a player, a caster, the kind of creature, how many enemies.
+- **Bind a rotation** like any other action: crossbar, D-pad, back buttons or a touch button. Bindings marks a rotation button with its own icon.
+- **The button shows the spell the next press casts**, with its cooldown, and a small icon at the top for the one after it.
+- **Rotations is its own module:** untick it in the AddOns list if you don't want it.
+- This is new and needs testing. It may stop working after a game patch. If a rotation does something odd, send the lines from `/fct rotlog`.
+
+### New: cooldown on a closed ring
+- A button that opens a ring now shows the cooldown of the slot whose icon it shows, for spells and items, with the countdown numbers if your game shows them. With **Middle: Use last** that is the slot you used last. (thanks Leonnhart)
+
+### Changed: Camera zoom
+- **Tweaks → Camera → Camera zoom** is now a minus and a plus button that move the camera 2 yards a press. Nothing is saved.
+
+### Fixed
+- The camera no longer moves back to a saved distance every time you enter the game. The saved distance is gone.
+- Rings can summon mounts. A mount on a ring did nothing when picked. This needs testing, a paladin's class mount most of all. (thanks Leonnhart)
+
 ## 1.5.8-beta.1 — 2026-12-17
 
 ### Fixed: extra buttons missing from Bindings

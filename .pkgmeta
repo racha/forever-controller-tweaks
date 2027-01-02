@@ -7,6 +7,7 @@ move-folders:
   ForeverControllerTweaks/ForeverControllerTweaks_Touch: ForeverControllerTweaks_Touch
   ForeverControllerTweaks/ForeverControllerTweaks_Keyboard: ForeverControllerTweaks_Keyboard
   ForeverControllerTweaks/ForeverControllerTweaks_Rings: ForeverControllerTweaks_Rings
+  ForeverControllerTweaks/ForeverControllerTweaks_Rotations: ForeverControllerTweaks_Rotations
 
 manual-changelog:
   filename: CHANGELOG.md

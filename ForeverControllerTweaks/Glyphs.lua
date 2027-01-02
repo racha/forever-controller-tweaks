@@ -727,6 +727,7 @@ local function showMirror(mirror, mirrorFace)
 	-- A catalog entry draws its shadow slot (not filled yet, or Face.lua without shadow slots: the entry's own icon, no
 	-- states); a face action has no slot and is drawn from its Blizzard button below.
 	if catalog then mirror:SetSlot(mirrorFace.slot, ns.SlotView.EntryIcon(catalog)) else mirror:SetSlot(nil, nil) end
+	mirror:SetSpell(ns.SlotView.EntrySpell(catalog))
 	-- Only a face action stands in for a reserved slot, so only it keeps that slot's black disc.
 	mirror:SetReserved(not catalog)
 	-- At the slot's rest size; the Blizzard slot under us may itself be moved (its face action pressed through another
@@ -747,6 +748,7 @@ local function showMirror(mirror, mirrorFace)
 	mirror:Relevel()
 	ns.SlotView.HealerBadge(mirror.text, not not (catalog and catalog.healer))
 	ns.SlotView.RingMarker(mirror.text, ns.SlotView.MarksRing(catalog))
+	ns.SlotView.AfterBadge(mirror, ns.SlotView.EntryAfter(catalog))
 	if catalog then
 		mirror.clear:Hide()
 		return true

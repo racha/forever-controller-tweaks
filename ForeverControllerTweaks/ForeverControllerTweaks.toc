@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Forever Controller Tweaks
-## Notes: Remap bumpers and triggers and put any action on any controller button. The Touch, Keyboard and Rings modules add the rest. Type /fct.
+## Notes: Remap bumpers and triggers and put any action on any controller button. The Touch, Keyboard, Rings and Rotations modules add the rest. Type /fct.
 ## Author: HouseLegend
 ## Version: @project-version@
 ## SavedVariables: ForeverControllerTweaksDB

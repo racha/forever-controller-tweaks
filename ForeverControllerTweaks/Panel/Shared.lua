@@ -66,6 +66,8 @@ UI.L = {
 	TOUCH_SIDE_LABEL = "Settings for",
 	TAB_BINDINGS = "Bindings",
 	RINGS_OFF = "The Rings module is off: this button does nothing until you turn it on in the AddOns list.",
+	ROTATIONS_OFF = "The Rotations module is off: this button does nothing until you turn it on in the AddOns list.",
+	ROTATION_GONE = "This character doesn't have this rotation: the button does nothing.",
 	LEARN_BUTTON = "button %d",
 	LEARN_AXIS = "axis %d",
 	STEP_LESS = "Decrease",
@@ -503,9 +505,13 @@ function UI.TabPrompt(id, offset)
 	end
 end
 
--- Why a stored entry can't run now (its module is off), else nil: the panel greys it and says so.
+-- Why a stored entry can't run now (its module is off, its rotation is gone), else nil: the panel greys it and says so.
 function UI.EntryOff(entry)
 	if entry and not ns.Rings and tostring(entry.id):find("^ring:") then return L.RINGS_OFF end
+	local rotation = entry and tonumber(tostring(entry.id):match("^rotation:(%d+)$"))
+	if not rotation then return end
+	if not ns.Rotations then return L.ROTATIONS_OFF end
+	if not ns.Rotations.Get(rotation) then return L.ROTATION_GONE end
 end
 
 function UI.PresetLabel(name)

@@ -700,10 +700,10 @@ local function over(old, data)
 end
 
 -- Keys of data the repair dropped (a newer build's settings) stay in ns.db.sync.extra and go out with every write: an
--- older build never takes a setting away from a newer one.
-local function keepUnknown(db, kind, data, repaired)
+-- older build never takes a setting away from a newer one. dropped: keys that are gone for good, never kept.
+local function keepUnknown(db, kind, data, repaired, dropped)
 	local unknown = {}
-	for key, value in pairs(type(data) == "table" and data or NONE) do if repaired[key] == nil then unknown[key] = copy(value) end end
+	for key, value in pairs(type(data) == "table" and data or NONE) do if repaired[key] == nil and not (dropped or NONE)[key] then unknown[key] = copy(value) end end
 	if type(db.sync) ~= "table" then return end
 	db.sync.extra = type(db.sync.extra) == "table" and db.sync.extra or {}
 	db.sync.extra[kind] = next(unknown) and unknown or nil
@@ -719,7 +719,7 @@ local function putTweaks(db, data)
 	db.tweaks = T.Repair(saved)
 	db.tweaks.rumbleGroups = T.RepairRumbleGroups(saved.rumbleGroups)
 	db.tweaks.rumbleStrength = T.MigrateRumbleStrength(saved.rumbleStrength)
-	keepUnknown(db, "tweaks", data, db.tweaks)
+	keepUnknown(db, "tweaks", data, db.tweaks, T.DROPPED)
 end
 
 -- A character's rings (r:<GUID>).
@@ -873,12 +873,8 @@ local function putOrder(a, b)
 	return a < b
 end
 
--- The world entry's time: Tweaks' login zoom runs 1 s after it with the value the login sync put.
-local entered, LOGIN_ZOOM = nil, 1
-
 local function putAll(sections)
 	local db = ns.db
-	local zoom = type(db.tweaks) == "table" and db.tweaks.cameraZoom
 	local keys = {}
 	for key in pairs(sections) do keys[#keys + 1] = key end
 	table.sort(keys, putOrder)
@@ -898,12 +894,6 @@ local function putAll(sections)
 	if T then
 		if T.Refresh then T.Refresh() end
 		if T.Light then T.Light() end
-		-- The camera moves now, as when the player sets it here. Before the login zoom, that one moves it: two moves at
-		-- once would add up. ponytail: a fight at login delays both and they may still overlap; the camera then sits
-		-- past the setting until the next zoom.
-		local to = type(db.tweaks) == "table" and db.tweaks.cameraZoom
-		local late = entered and GetTime() - entered >= LOGIN_ZOOM
-		if T.ZoomTo and late and to ~= nil and to ~= zoom then T.ZoomTo(to) end
 	end
 	local view = ns.Keyboard and ns.Keyboard.View
 	if view and view.Wake then view.Wake() end
@@ -1762,7 +1752,7 @@ end)
 
 ns.On("PLAYER_ENTERING_WORLD", function()
 	if phase ~= "idle" then return end
-	entered, phase = GetTime(), "waiting"
+	phase = "waiting"
 	if not Sync.Available() then tell("unavailable", L.SYNC_UNAVAILABLE) end
 	tryRead()
 	-- No UPDATE_MACROS after a /reload and no account macros: settled anyway, so the take-back runs this session. The

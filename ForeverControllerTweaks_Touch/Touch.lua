@@ -46,8 +46,9 @@ local VISIBILITY = [[
 -- A tap picks its layer at press time, in combat too, the way the face router picks a crossbar layer: both crossbar
 -- modifiers held -> B, one -> L or R (Blizzard never latches them), else T; a layer without an entry clears the type,
 -- so the click does nothing. The release keeps what the press set (actionrelease for hold-to-cast and empower).
+-- A rotation (Rotations.lua) gives the tap its text on the press; a tap fires on the release, so TAP_AFTER empties it.
 local TAP_SNIPPET = [[
-	if not down then return end
+	if not down then return nil, self:GetAttribute("ps-tapped") end
 	local layer = "T"
 	local state = GetGamePadState()
 	local held = state and state.buttons
@@ -65,6 +66,12 @@ local TAP_SNIPPET = [[
 		return
 	end
 	local action, text = self:GetAttribute("ps-action-" .. layer), self:GetAttribute("ps-macro-" .. layer)
+	local rotation = self:GetAttribute("ps-rotation-" .. layer)
+	if rotation then
+		local rotations = self:GetFrameRef("rotations")
+		action, text = nil, rotations and rotations:RunAttribute("_press", rotation) or ""
+	end
+	self:SetAttribute("ps-tapped", rotation)
 	self:SetAttribute("type", action and "action" or text and "macro" or nil)
 	self:SetAttribute("typerelease", action and "actionrelease" or nil)
 	self:SetAttribute("action", action)
@@ -73,6 +80,8 @@ local TAP_SNIPPET = [[
 	self:SetAttribute("checkfocuscast", action and true or nil)
 	self:SetAttribute("checkmouseovercast", action and true or nil)
 ]]
+
+local TAP_AFTER = [[ self:SetAttribute("macrotext", "") ]]
 
 local header = CreateFrame("Frame", "ForeverControllerTweaksTouch", UIParent, "SecureHandlerStateTemplate")
 header:SetAllPoints(UIParent)
@@ -275,7 +284,7 @@ function Touch.SetEntry(side, i, entry, layer)
 	if entry and entry.disabled then return nil, entry.note end
 	local Actions = ns.Actions
 	local kind = entry and Actions.KindOf(entry)
-	if entry and not (Actions.SLOT_KINDS[kind] or kind == "face" or kind == "ring" or kind == "hold") then return nil, tostring(entry.name) .. " can't go on a touch button." end
+	if entry and not (Actions.SLOT_KINDS[kind] or kind == "face" or kind == "ring" or kind == "rotation" or kind == "hold") then return nil, tostring(entry.name) .. " can't go on a touch button." end
 	local config = Touch.Config(true)
 	if not config then return nil, "no character yet" end
 
@@ -345,7 +354,7 @@ end
 local function newButton(side, i)
 	local button = CreateFrame("Button", "ForeverControllerTweaksTouch" .. (side == "left" and "Left" or "Right") .. i, bars[side], "SecureActionButtonTemplate")
 	button:RegisterForClicks("AnyUp", "LeftButtonDown", "RightButtonDown")
-	header:WrapScript(button, "OnClick", TAP_SNIPPET)
+	header:WrapScript(button, "OnClick", TAP_SNIPPET, TAP_AFTER)
 	button:SetScript("OnEnter", tooltip)
 	button:SetScript("OnLeave", leave)
 	-- The native slot look and states (SlotView.lua); the view has no size or place of its own, and its press follows
@@ -404,6 +413,7 @@ local function aim(button, side, i, layers, mods, writable)
 		button:SetAttribute("ps-action-" .. layer, slot)
 		button:SetAttribute("ps-macro-" .. layer, text)
 		button:SetAttribute("ps-ring-" .. layer, healer or entry and tonumber(tostring(entry.id):match("^ring:(%d+)$")) or nil)
+		button:SetAttribute("ps-rotation-" .. layer, entry and ns.Rotations and tonumber(tostring(entry.id):match("^rotation:(%d+)$")) or nil)
 		button.slots[layer] = slot
 	end
 	for role, index in pairs(mods) do button:SetAttribute("ps-i" .. role, index) end
@@ -425,9 +435,11 @@ local function draw(button)
 	local entry, slot = button.layers[shownLayer], button.slots[shownLayer]
 	button.slot = slot
 	button.view:SetSlot(slot, ns.SlotView.EntryIcon(entry))
+	button.view:SetSpell(ns.SlotView.EntrySpell(entry))
 	button.view:SetShown(entry ~= nil)
 	ns.SlotView.HealerBadge(button.view.text, not not (entry and entry.healer))
 	ns.SlotView.RingMarker(button.view.text, ns.SlotView.MarksRing(entry))
+	ns.SlotView.AfterBadge(button.view, ns.SlotView.EntryAfter(entry))
 	button.empty:SetShown(not entry and button.preview)
 end
 
@@ -482,6 +494,10 @@ local function applyNow()
 				if ns.Rings and not button.ringsLinked then
 					SecureHandlerSetFrameRef(button, "rings", ns.Rings.Frame())
 					button.ringsLinked = true
+				end
+				if ns.Rotations and not button.rotationsLinked then
+					SecureHandlerSetFrameRef(button, "rotations", ns.Rotations.Frame())
+					button.rotationsLinked = true
 				end
 				button:ClearAllPoints()
 				button:SetPoint("TOP", bar, "TOP", 0, -(i - 1) * (size + gap))
@@ -559,5 +575,7 @@ ns.On("FCT_LAYOUT_CHANGED", function(reason) if reason == "release" or reason ==
 ns.On("PLAYER_REGEN_ENABLED", function() if pending then apply() end end)
 -- A ring with Use last shows its last used slot: insecure, in combat too.
 ns.On("FCT_RING_LAST", drawAll)
+-- A rotation shows the spell its next press casts, in combat too.
+ns.On("FCT_ROTATION_ICON", drawAll)
 -- A ring opening or closing, or the marker setting: the markers follow.
 ns.On("FCT_RING_MARKS", drawAll)

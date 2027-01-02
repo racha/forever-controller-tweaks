@@ -22,12 +22,14 @@ local frame, state
 
 -- A target cell: { code = "FT"..., layer = "T" | "L" | "R" | "B", slot = storage slot, pos = base face position,
 -- page = the Bindings page shown (a routed entry belongs to that page) }, or a touch bar button { touch = { side,
--- index, layer } } (Touch tab; layer T unless Touch takes layers), or a ring slot { ring = { id, index } } (Rings tab).
+-- index, layer } } (Touch tab; layer T unless Touch takes layers), or a ring slot { ring = { id, index } } (Rings tab),
+-- or a rotation { rotation = { id } } (Rotations tab): spells only, each pick added at its end, nothing to clear.
 local POS_CODE = {}
 for code, pos in pairs(UI.CODE_POS) do POS_CODE[pos] = code end
 
 -- The routed entry of a cell: { id, name, icon, kind } or nil.
 function Picker.CellEntry(t)
+	if t.rotation then return end
 	if t.ring then return ns.Rings.SlotEntry(t.ring.id, t.ring.index) end
 	if t.touch then return ns.Touch and ns.Touch.Entry(t.touch.side, t.touch.index, t.touch.layer) end
 	return ns.Face.CellEntry(t.code, t.layer, t.page)
@@ -35,6 +37,7 @@ end
 
 -- Sets (or with nil clears) a routed cell on its page, or a touch button.
 local function setEntry(t, entry)
+	if t.rotation then return ns.Rotations.AddStep(t.rotation.id, entry) end
 	if t.ring then return ns.Rings.SetSlot(t.ring.id, t.ring.index, entry) end
 	if not t.touch then return ns.Face.SetCellEntry(t.code, t.layer, entry, t.page) end
 	if not ns.Touch then return nil, L.TOUCH_MISSING end
@@ -42,7 +45,7 @@ local function setEntry(t, entry)
 end
 
 local function assign(t, entry)
-	if t.touch or t.ring or ns.Face.Routable(t.code, t.layer, entry) then return setEntry(t, entry) end
+	if t.touch or t.ring or t.rotation or ns.Face.Routable(t.code, t.layer, entry) then return setEntry(t, entry) end
 	if not t.slot then return nil, L.NO_SLOT end
 
 	local ok, err = ns.Actions.Assign(t.slot, entry)
@@ -88,14 +91,27 @@ local function fitted(categories)
 	return out
 end
 
+-- What a rotation can hold. No ranks page: a step always casts the highest rank known.
+local function spellsOnly(categories)
+	local list = {}
+	for _, category in ipairs(categories) do
+		for _, entry in ipairs(category.entries) do
+			local id, kind = entry.id, entry.kind
+			if kind == "spell" or kind == "spellgroup" then list[#list + 1] = { id = id, kind = kind, highest = true, name = entry.name, icon = entry.icon, payload = entry.payload, category = entry.category } end
+		end
+	end
+	return { { name = "Spells", entries = list } }
+end
+
 -- Focus the current entry: its row, or for a ranked spell its group's row with the ranks page opened on it.
 local function build()
 	state.categories = fitted(ns.Actions.Catalog())
-	-- A ring slot can't open another ring.
+	if state.rotation then state.categories = spellsOnly(state.categories) end
+	-- A ring slot can't open another ring or run a rotation.
 	if state.ring then
 		local list = {}
 		for _, category in ipairs(state.categories) do
-			if category.name ~= "Rings" then list[#list + 1] = category end
+			if category.name ~= "Rings" and category.name ~= "Rotations" then list[#list + 1] = category end
 		end
 		state.categories = list
 	end
@@ -112,7 +128,10 @@ end
 -- The list shows a category (row 1 clears the cell) or, on the ranks page, one spell group's ranks.
 local function items() return state.group and state.group.ranks or state.categories[state.category].entries end
 
-local function clearRow() return (state.group or state.list) and 0 or 1 end
+-- One list with nothing to clear: no clear row, no category switch.
+local function plainList() return state.list or state.rotation end
+
+local function clearRow() return (state.group or plainList()) and 0 or 1 end
 
 local function categoryName(category) return category.name end
 
@@ -136,8 +155,8 @@ local function drawHeader(title)
 		link.text:SetText(category and categoryName(category) or "")
 		link:SetShown(category ~= nil and side > 0)
 	end
-	frame.previous:SetShown(not (state.group or state.list))
-	frame.next:SetShown(not (state.group or state.list))
+	frame.previous:SetShown(not (state.group or plainList()))
+	frame.next:SetShown(not (state.group or plainList()))
 	frame.previous:SetDisabled(not neighbour(-1))
 	frame.next:SetDisabled(not neighbour(1))
 end
@@ -256,6 +275,7 @@ end
 
 local function setPrompts()
 	if state.list then return state.window:SetPrompts({ { "PAD1", L.SELECT }, { "PAD2", L.BACK } }) end
+	if state.rotation then return state.window:SetPrompts({ { "PAD1", L.SELECT }, { "PAD4", L.INFO }, { "PADRTRIGGER", L.PAGE }, { "PAD2", L.BACK } }) end
 	local clear = state.pos and L.RESTORE_DEFAULT or L.CLEAR_SLOT
 	if state.group then return state.window:SetPrompts({ { "PAD1", L.SELECT }, { "PAD3", clear }, { "PAD4", L.INFO }, { "PADRTRIGGER", L.PAGE }, { "PAD2", L.BACK } }) end
 	state.window:SetPrompts({ { "PAD1", L.SELECT }, { "PAD3", clear }, { "PAD4", L.INFO }, { "PADRSHOULDER", L.CATEGORY }, { "PADRTRIGGER", L.PAGE }, { "PAD2", L.BACK } })
@@ -280,9 +300,9 @@ function Picker.Back()
 	draw()
 end
 
--- No category switch on the ranks page or in list mode (one list), so left/right never resets the focus there.
+-- No category switch on the ranks page or with one list, so left/right never resets the focus there.
 function Picker.Category(step)
-	if state.group or state.list then return end
+	if state.group or plainList() then return end
 	local n = #state.categories
 	state.category = (state.category - 1 + step) % n + 1
 	state.index, state.offset = 1, 0
@@ -394,7 +414,7 @@ end
 function Picker.OnPad(_, key)
 	if key == "PAD1" then return Picker.Choose(state.index) end
 	if key == "PAD2" then return Picker.Back() end
-	if key == "PAD3" then return not state.list and Picker.Clear() end
+	if key == "PAD3" then return not plainList() and Picker.Clear() end
 	if key == "PAD4" then
 		if state.info then
 			state.info = false
@@ -472,7 +492,7 @@ local function create()
 	frame:Hide()
 end
 
--- opts = { window, cell, code, layer, slot = storage slot, pos = base face position, touch, ring }; onDone after a change.
+-- opts = { window, cell, code, layer, slot = storage slot, pos = base face position, touch, ring, rotation }; onDone after a change.
 -- Onboarding passes only pos: that is the base (top bar) layer of the face button.
 -- List mode: opts = { window, cell (focus returns there), list = { title, entries, current = id, onPick(entry) },
 -- point = an anchor instead of beside the cell }. Entries: { id, name, icon (or atlas), color, note, live, detail, disabled }.
@@ -482,13 +502,18 @@ function Picker.Open(opts)
 	if state then Picker.Close() end
 
 	local code = opts.code or POS_CODE[opts.pos]
-	state = { window = opts.window, cell = opts.cell, code = code, layer = opts.layer or "T", slot = opts.slot, pos = opts.pos, onDone = opts.onDone, offset = 0, list = opts.list, page = opts.page, touch = opts.touch, ring = opts.ring }
+	state = { window = opts.window, cell = opts.cell, code = code, layer = opts.layer or "T", slot = opts.slot, pos = opts.pos, onDone = opts.onDone, offset = 0, list = opts.list, page = opts.page, touch = opts.touch, ring = opts.ring, rotation = opts.rotation }
 	local list = state.list
 	if list then
 		state.categories, state.category, state.index, state.current, state.info = { { name = list.title, entries = list.entries } }, 1, 1, list.current, true
 		for i, entry in ipairs(list.entries) do if entry.id == list.current then state.index = i end end
 	else
 		build()
+		-- No spell to add: a spellbook the game hasn't loaded yet.
+		if state.rotation and not items()[1] then
+			state = nil
+			return
+		end
 	end
 	frame:SetHeight(HEADER + (list and math.min(ROWS, #list.entries) or ROWS) * ROW_HEIGHT + 12)
 	local window = state.window

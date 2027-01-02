@@ -545,6 +545,60 @@ slotOf["DU/L"], slotOf["FT/R"] = nil, nil
 actions[145].usable, actions[145].noMana, actions[145].cooldown, actions[145].current, actions[145].autoRepeat = true, nil, "cd145", nil, nil
 clock = 100
 
+-- A rotation's cell has the spell after next on its corner, in the cell's shape; any other entry has none.
+function GetPhysicalScreenSize() return 2560, 1440 end
+local after, waits = 6222, false
+ns.Rotations = { LiveWaiting = function() return waits end, LiveIcon = function() return 686 end, AfterIcon = function() return after end, LiveSpell = function() return 686 end }
+local spellApi = C_Spell
+C_Spell = { GetSpellCooldownDuration = function(id) return "spell" .. id end, IsSpellUsable = function() return false, true end }
+local rotation = { id = "rotation:1", name = "Rotation: Test", icon = 5, kind = "rotation" }
+check(not fire1.afterBadge and not stone.afterBadge, "after badge: none made for other entries")
+cells["DU/L"], cells["FT/R"] = rotation, rotation
+out = run()
+local square, round = mirrorOn(leftBar.Left.ActionButton1), mirrorOn(rightBar.Right.ActionButton2)
+check(out["leftBar.Left.ActionButton1"] == "mirror 686" and square.afterBadge.shown and square.afterBadge.icon.file == 6222 and square.afterBadge.icon.mask == square.afterBadge.mask and square.afterBadge.border.atlas:find("squareslot"), "after badge: square on the D-pad cell")
+check(round.afterBadge.shown and round.afterBadge.icon.file == 6222 and round.afterBadge.border.atlas:find("circleslot"), "after badge: round on the face cell")
+check(square.spell == 686 and square.cooldown.duration == "spell686" and square.icon.color[3] == 1 and square.icon.color[1] == 0.5 and round.cooldown.duration == "spell686", "rotation cell: its spell's cooldown and tint")
+waits = true
+run()
+check(square.icon.color[1] == 0.4 and square.icon.color[3] == 0.4 and square.cooldown.duration == "spell686", "rotation cell: grey while its spell can't be cast yet")
+waits = false
+run()
+check(square.icon.color[1] == 0.5 and square.icon.color[3] == 1, "rotation cell: its own tint again")
+after = nil
+run()
+check(not square.afterBadge.shown and not round.afterBadge.shown, "after badge: gone when the same spell comes again")
+after = 6222
+run()
+-- A ring's cell, on the D-pad and the face: its shown slot's cooldown, following that slot.
+local ringSpell = 133
+ns.Rings = { LiveIcon = function() return 77 end, IsOpen = function() return false end, LiveSource = function() if ringSpell then return "spell", ringSpell end end }
+cells["DU/L"], cells["FT/R"] = { id = "ring:1", name = "Open ring: Test", icon = 5, kind = "ring" }, { id = "ring:1", name = "Open ring: Test", icon = 5, kind = "ring" }
+run()
+square, round = mirrorOn(leftBar.Left.ActionButton1), mirrorOn(rightBar.Right.ActionButton2)
+check(square.cooldown.duration == "spell133" and round.cooldown.duration == "spell133" and square.icon.color[1] == 1, "ring cell: its shown slot's cooldown, no tint")
+ringSpell = 635
+run()
+check(square.cooldown.duration == "spell635", "ring cell: another slot used, the sweep follows")
+ringSpell = nil
+run()
+check(square.cooldown.duration == nil and round.cooldown.duration == nil, "ring cell: a fixed icon or an empty slot: none")
+ns.Rings = nil
+cells["DU/L"], cells["FT/R"] = { id = "item:6948", name = "Hearthstone", icon = 134414, kind = "item" }, { id = "face:jump", name = "Jump", icon = 0, kind = "face" }
+run()
+local others = { mirrorOn(leftBar.Left.ActionButton1), mirrorOn(rightBar.Right.ActionButton2) }
+for _, m in ipairs(others) do check(not (m.afterBadge and m.afterBadge.shown), "after badge: gone with the rotation") end
+check(#others == 2, "after badge: both cells still drawn")
+for _, m in ipairs(others) do check(m.spell == nil and m.cooldown.duration == nil, "rotation cell: no sweep left on another entry") end
+cells["DU/L"] = rotation
+run()
+cells["DU/L"], slotOf["DU/L"] = { id = "spell:133", name = "Fireball", icon = 1, kind = "spell" }, 145
+run()
+local bound = mirrorOn(leftBar.Left.ActionButton1)
+check(bound.spell == nil and bound.cooldown.duration == "cd145" and bound.icon.color[1] == 1, "rotation cell: a spell bound instead has its slot's own look")
+slotOf["DU/L"] = nil
+ns.Rotations, C_Spell = nil, spellApi
+
 -- A face action routed on a D-pad cell (Jump on DU/L): the router clicks Jump's top-bar button, so the cell mirrors
 -- that button's icon; its dent stays off the left bar (the same button dents for a base-layer Jump press too).
 cells["DU/L"] = { id = "face:jump", name = "Jump", icon = 0, kind = "face" }

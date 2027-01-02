@@ -124,6 +124,7 @@ local ROUTER_SNIPPET = [[
 		slot = self:GetAttribute("ps-action-" .. layer .. suffix)
 		if slot then name = "action"
 		elseif self:GetAttribute("ps-entry-" .. layer .. suffix) then name = "entry"
+		elseif self:GetAttribute("ps-rotation-" .. layer .. suffix) then name = "rotation"
 		elseif self:GetAttribute("ps-ring-" .. layer .. suffix) then name = "ring"
 		else
 			-- Since 11.0.2 a macro can't /click a button that runs another macro (dropped without an error), so a
@@ -172,6 +173,12 @@ local ROUTER_SNIPPET = [[
 	self:SetAttribute("checkmouseovercast", nil)
 	if name == "entry" then
 		self:SetAttribute("macrotext", down and self:GetAttribute("ps-entry-" .. layer .. suffix) or "")
+		return
+	end
+	-- A rotation (Rotations.lua) answers with the text of this one press.
+	if name == "rotation" then
+		local rotations = down and self:GetFrameRef("rotations")
+		self:SetAttribute("macrotext", rotations and rotations:RunAttribute("_press", self:GetAttribute("ps-rotation-" .. layer .. suffix)) or "")
 		return
 	end
 	self:SetAttribute("macrotext", "/click " .. name .. (down and " LeftButton 1" or " LeftButton"))
@@ -868,8 +875,11 @@ local ONSTATE_SNIPPET = ([[
 -- A ring route (ring: its id) opens it as a touch tap does, drawn at this button. On the release: opened on the press,
 -- the release would land on the open ring's own catcher and close it again. Any other button does nothing here; with a
 -- ring open, the ring's catcher takes the click and closes it.
-local CATCHER_FIELDS = { "type", "typerelease", "action", "macrotext", "checkselfcast", "checkfocuscast", "checkmouseovercast", "ring" }
+-- A rotation route (rotation: its id) asks for its text on the press and keeps it through the release: a mouse click
+-- fires on that. CATCHER_AFTER then empties it.
+local CATCHER_FIELDS = { "type", "typerelease", "action", "macrotext", "checkselfcast", "checkfocuscast", "checkmouseovercast", "ring", "rotation" }
 local CATCHER_SNIPPET = [[
+	if not down and button == "LeftButton" and self:GetAttribute("rotation") then return nil, "fired" end
 	if self:GetAttribute("ps-paged") then
 		local native, page = self:GetFrameRef("native"), 0
 		local shown = native and native:GetID()
@@ -881,12 +891,20 @@ local CATCHER_SNIPPET = [[
 		end
 		for _, field in ipairs(CATCHER_FIELDS) do self:SetAttribute(field, self:GetAttribute("ps-" .. field .. "-" .. page)) end
 	end
+	local rotation = self:GetAttribute("rotation")
+	if rotation then
+		if button ~= "LeftButton" then return false end
+		local rotations = self:GetFrameRef("rotations")
+		self:SetAttribute("macrotext", rotations and rotations:RunAttribute("_press", rotation) or "")
+		return
+	end
 	local ring = self:GetAttribute("ring")
 	if not ring then return end
 	local rings = self:GetFrameRef("rings")
 	if rings and button == "LeftButton" and not down then rings:RunAttribute("_toggle", ring, self:GetName(), self:GetAttribute("ps-kind"), self:GetAttribute("ps-layer")) end
 	return false
 ]]
+local CATCHER_AFTER = [[ self:SetAttribute("macrotext", "") ]]
 
 local header = CreateFrame("Frame", "ForeverControllerTweaksFaceHeader", UIParent, "SecureHandlerStateTemplate")
 local routers = {}
@@ -936,6 +954,14 @@ local function linkRings()
 		SecureHandlerSetFrameRef(router, "rings", ns.Rings.Frame())
 		SecureHandlerSetFrameRef(ns.Rings.Frame(), router:GetName(), router)
 	end
+end
+
+-- The same for the Rotations module: every router asks its frame for the text of a press.
+local rotationsLinked
+local function linkRotations()
+	if rotationsLinked or not ns.Rotations then return end
+	rotationsLinked = true
+	for _, router in ipairs(routers) do SecureHandlerSetFrameRef(router, "rotations", ns.Rotations.Frame()) end
 end
 
 -- The per-press route line costs an insecure hook on every press, so it exists only once debug was on and the
@@ -1001,18 +1027,24 @@ local function ringTip(entry)
 end
 
 -- Blizzard's tooltip for an action button (ActionBarActionButtonMixin:SetTooltip), on the shadow slot; over a paged
--- cell's page without an entry, the native slot's own action; a ring route, ringTip.
+-- cell's page without an entry, the native slot's own action; a ring route, ringTip; a rotation route, its name.
 local function catcherTooltip(self)
 	local parent = self:GetParent()
 	local page = self.ids and pageOf(parent, self.ids)
 	local route = (self.routes or NONE)[page or 0]
 	local ring = route and route[1] == "ring" and route[4]
+	local rotation = route and route[1] == "rotation" and route[3]
 	local slot = self.shadow or page and not route and parent and parent:GetID()
-	if not ring and (not slot or slot == 0) then return end
+	if not ring and not rotation and (not slot or slot == 0) then return end
 	if GetCVar("UberTooltips") == "1" then GameTooltip_SetDefaultAnchor(GameTooltip, self) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
 	if ring then
 		self.UpdateTooltip = nil
 		return ringTip(ring)
+	end
+	if rotation then
+		self.UpdateTooltip = nil
+		GameTooltip:SetText(rotation)
+		return GameTooltip:Show()
 	end
 	self.UpdateTooltip = GameTooltip:SetAction(slot) and catcherTooltip or nil
 end
@@ -1025,6 +1057,10 @@ end
 -- A ring route's click opens the ring from the catcher's snippet, and the open is drawn at the catcher: both frames
 -- know the other (the ring frame by the catcher's name, as RunAttribute can't carry a handle). Out of combat.
 local function linkCatcher(catcher)
+	if ns.Rotations and not catcher.rotationsLinked then
+		catcher.rotationsLinked = true
+		SecureHandlerSetFrameRef(catcher, "rotations", ns.Rotations.Frame())
+	end
 	if catcher.ringsLinked or not ns.Rings then return end
 	catcher.ringsLinked = true
 	SecureHandlerSetFrameRef(catcher, "rings", ns.Rings.Frame())
@@ -1056,7 +1092,7 @@ local function catcherFor(actionBars, code, layer, slot)
 	catcher:SetAttribute("ps-kind", CODE_POS[code] and "face" or "dpad")
 	catcher:SetAttribute("ps-layer", CELL_LAYER[layer])
 	linkCatcher(catcher)
-	header:WrapScript(catcher, "OnClick", CATCHER_SNIPPET)
+	header:WrapScript(catcher, "OnClick", CATCHER_SNIPPET, CATCHER_AFTER)
 	catcher:RegisterForClicks("AnyUp", "LeftButtonDown", "RightButtonDown")
 	catcher:SetScript("OnEnter", catcherTooltip)
 	-- A post-hook on our own frame: one debug line per mouse click, to tell a catcher click from a pad press.
@@ -1083,8 +1119,8 @@ local function catcherFields(route, actionBars)
 	local click = how == "click" and button(actionBars, "topBar", ACTION_SLOT[value])
 	local name = click and click:GetName()
 	-- A hold action's button, clicked once from a catcher: its toggle (RightButton).
-	local text = name and Face.ClickBoth(name) or how == "text" and value or how == "hold" and "/click " .. value .. " RightButton" or nil
-	local out = { type = how == "action" and "action" or text and "macro" or nil, macrotext = text, ring = how == "ring" and value or nil }
+	local text = name and Face.ClickBoth(name) or how == "text" and value or how == "hold" and "/click " .. value .. " RightButton" or how == "rotation" and "" or nil
+	local out = { type = how == "action" and "action" or text and "macro" or nil, macrotext = text, ring = how == "ring" and value or nil, rotation = how == "rotation" and value or nil }
 	if how == "action" then out.typerelease, out.action = "actionrelease", value end
 	for _, check in ipairs(Face.CHECK_CASTS) do out[check] = how == "action" or nil end
 	return out
@@ -1163,8 +1199,9 @@ local function clickTarget(route, actionBars)
 end
 
 -- How a routed cell runs: ("click", face action), ("hold", our hold button's name: clicked down on the press and up
--- on the release, like a face action), ("ring", ring id, a healer ring's too) or ("text", secure macro text); nil
--- when the entry no longer resolves, and for a Healer mode copy without the Rings module (its slot fires natively).
+-- on the release, like a face action), ("ring", ring id, a healer ring's too), ("rotation", its id) or ("text", secure
+-- macro text); nil when the entry no longer resolves, and for a Healer mode copy without the Rings module (its slot
+-- fires natively).
 local function resolve(entry)
 	local healer = entry.healer and ns.Rings and ns.Rings.HealerRing(entry)
 	if healer then return "ring", healer end
@@ -1179,6 +1216,11 @@ local function resolve(entry)
 	local ring = tonumber(tostring(entry.id):match("^ring:(%d+)$"))
 	if ring then
 		if ns.Rings and ns.Rings.Get(ring) then return "ring", ring end
+		return
+	end
+	local rotation = tonumber(tostring(entry.id):match("^rotation:(%d+)$"))
+	if rotation then
+		if ns.Rotations and ns.Rotations.Get(rotation) then return "rotation", rotation end
 		return
 	end
 	local text = entryText(entry)
@@ -1306,6 +1348,7 @@ end
 local function applyNow(ignorePanel)
 	setup()
 	linkRings()
+	linkRotations()
 	syncDebug()
 
 	local face, actionBars = Layout.Face(), bars()
@@ -1375,6 +1418,7 @@ local function applyNow(ignorePanel)
 				router:SetAttribute("ps-entry-" .. layer .. suffix, how == "text" and route[2] or nil)
 				router:SetAttribute("ps-action-" .. layer .. suffix, how == "action" and route[2] or nil)
 				router:SetAttribute("ps-ring-" .. layer .. suffix, how == "ring" and route[2] or nil)
+				router:SetAttribute("ps-rotation-" .. layer .. suffix, how == "rotation" and route[2] or nil)
 				router:SetAttribute("ps-click-" .. layer .. suffix, clickTarget(route, actionBars))
 				ids[page] = page > 0 and native and storageId(page, native) or nil
 				if page > 0 then router:SetAttribute("ps-page-" .. layer .. suffix, ids[page]) end

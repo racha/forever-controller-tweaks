@@ -18,6 +18,7 @@ Forever Controller Tweaks builds on WoW Forever's own Gamepad UI instead of repl
 - **Smart suggestions.** 137 hand-written lines for 31 situations plus Always (ready check, resurrect, summon, invite, trade, dungeon, raid, city, guild and more), 76 replies to chat aimed at you (31 rules recognise 165 phrases and words such as "inv?", "LF healer" and "ready?"), your own quick messages per situation, progress for the quest you follow, shorthands like lf, brb and omw, and next-word prediction that learns how you write. Each kind of box gets its own list, like item names in bag search. All offline: nothing is ever sent for you, and only your own sent messages are learned from.
 - **Action rings.** Build up to 12 radial menus per character, of 4 to 8 slots, each with a name and any icon from the game's macro icons, filled from the same action list as the bindings. They look like the game's own radial menu. Put a ring on any face, D-pad or touch button: press it, aim with the stick, and let the stick go to use the slot. Per ring, **Show** is **Toggle** (open until you use a slot or close it) or **Hold** (open while you hold the button), and the aiming stick is **Right**, **Left** or **Dynamic** (the hand that isn't on the button). **Style** is **Full** (the radial wheel) or **Compact** (like the game's radial flyout, the aura and stance picker). Works in combat, and uses no hidden action slots. Point and click a ring's slots with the mouse too, and give each crossbar page its own rings. **Middle: Use last** uses the slot you used last when you let go in the middle, and the button shows its icon. Every button that opens a ring carries the game's flyout arrow.
 - **Healer mode.** Turn it on for any button that holds a heal, spell group or item: pressing it opens a small ring of your group on that button (you, party 1 to 4, target and focus), each with portrait, health ring in the class colour, incoming heals, shields and a debuff you can dispel. Aim at someone and let go to cast on them; let go in the middle to cast nothing, or set **Middle: Last target** to heal the place you healed last. Works in combat.
+- **Rotations.** Put a list of spells on one button: each press casts the first one on the list that is due, by its cooldown, your buffs and debuffs, combo points, rage or the number of enemies. Start from a ready-made list for your class or an empty one, and change the spells, their order and their conditions in the **Rotations** tab. Tap for every cast: it never casts by itself. This is new, and a game patch may stop it from working. Enemy counts need enemy nameplates on.
 - **Your settings on every computer.** Bindings, rings, touch bars, tweaks and keyboard settings follow your account: the addon keeps a copy in a few account macros, so your PC, laptop and handheld all use the newest one. Turn it off per computer in the Settings tab. **Export** and **Import** turn your setup into text to back it up or share it.
 - **Remap the modifiers.** Right on the Bindings screen, give the left bar, right bar, friendly targeting and hostile targeting to any of L1, R1, L2, R2 or the back paddles. Picking a role another button already has swaps the two. One preset sets "Left = bars, Right = targeting".
 - **Any action on any button.** Every face and D-pad button, L3 and R3, and any back paddle without a role, on every bar (top, left, right and bottom) can hold a spell, item, toy, mount, equipment set, macro or game action. Jump, Interact, Back and Inspect can go anywhere too, and Interact keeps hold-to-loot.
@@ -28,8 +29,8 @@ Forever Controller Tweaks builds on WoW Forever's own Gamepad UI instead of repl
 - **Glyphs that match.** The bar hints, class prompts, targeting markers and on-screen legend show the buttons you actually press, in Xbox, PlayStation or Nintendo style. With both targeting roles on one side, the targeting marker splits into a friendly and a hostile half.
 - **Profiles.** Each character's layout and bindings live in its own profile, and every controller plays on it: a binding made with your DualSense is there with your GameSir or on Steam Link. For a different setup, make another profile and switch to it.
 - **Any controller.** If the game doesn't recognise your pad, pick its layout (PlayStation, Xbox or Switch) from a card, or press each button once to teach it.
-- **Modules you can turn off.** Touch bars, the keyboard and rings are separate modules, listed under Forever Controller Tweaks in the AddOns list. Turn off the ones you don't use; their settings stay saved.
-- **Controller-first settings.** Six tabs (Bindings, Touch, Keyboard and Rings, one per module that's on, Tweaks and Settings) in Forever's own look, driven entirely with the D-pad, with the controller drawn in the middle so you see which button you're editing. Triangle opens **More** on every screen.
+- **Modules you can turn off.** Touch bars, the keyboard, rings and rotations are separate modules, listed under Forever Controller Tweaks in the AddOns list. Turn off the ones you don't use; their settings stay saved.
+- **Controller-first settings.** Seven tabs (Bindings, Touch, Keyboard, Rings and Rotations, one per module that's on, Tweaks and Settings) in Forever's own look, driven entirely with the D-pad, with the controller drawn in the middle so you see which button you're editing. Triangle opens **More** on every screen.
 - **Tweaks.** Small conveniences, most off until you turn them on: sort bags (L3 sorts while your bags are open), sell junk, repair, buy a full stack, skip one-option NPC talk, learn all at the trainer, open all mail, fast loot, upgrade arrows, accept friend and guild invites, decline duels, whisper alerts, controller rumble on events, the light bar colour, a battery button on the minimap and a camera zoom slider. Plus new picker actions such as Best healing potion, Mark next, Peek map, Zoom in, Zoom out and Eat & drink.
 - **Leaves no trace.** Logging out or disabling the addon puts the game's controller setup back to default.
 
@@ -52,14 +53,14 @@ Forever Controller Tweaks builds on WoW Forever's own Gamepad UI instead of repl
 
 **Wago app:** search for **Forever Controller Tweaks** on [Wago][wago].
 
-**GitHub Releases:** download `ForeverControllerTweaks-<version>.zip` from [Releases][releases] and unzip it into WoW Forever's AddOns folder. It holds four folders.
+**GitHub Releases:** download `ForeverControllerTweaks-<version>.zip` from [Releases][releases] and unzip it into WoW Forever's AddOns folder. It holds five folders.
 
-**Manual:** copy all four folders into the AddOns folder: `ForeverControllerTweaks` (the addon) and its modules `ForeverControllerTweaks_Touch`, `ForeverControllerTweaks_Keyboard` and `ForeverControllerTweaks_Rings`.
+**Manual:** copy all five folders into the AddOns folder: `ForeverControllerTweaks` (the addon) and its modules `ForeverControllerTweaks_Touch`, `ForeverControllerTweaks_Keyboard`, `ForeverControllerTweaks_Rings` and `ForeverControllerTweaks_Rotations`.
 
 - Windows: `World of Warcraft\_forever_\Interface\AddOns\`
 - macOS: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
 
-Restart the game completely (not just `/reload`), and turn on **Forever Controller Tweaks** in the AddOns list. The Touch, Keyboard and Rings modules are listed under it, on by default: untick any you don't want, then reload. A module needs the main addon; the main addon works without any module.
+Restart the game completely (not just `/reload`), and turn on **Forever Controller Tweaks** in the AddOns list. The Touch, Keyboard, Rings and Rotations modules are listed under it, on by default: untick any you don't want, then reload. A module needs the main addon; the main addon works without any module.
 
 Updating from 1.1 or earlier: install the new version over the old one. Your settings, rings, keyboard words and touch bars carry over.
 
@@ -105,6 +106,7 @@ More detail, including how to report a controller, is in [docs/controllers.md](d
 | `/fct` | Opens or closes the settings |
 | `/fct bindings` | Opens the Bindings tab |
 | `/fct rings` | Opens the Rings tab |
+| `/fct rotations` | Opens the Rotations tab |
 | `/fct setup` | Runs the first-start guide again |
 | `/fct detect` | Controller setup (press each button) |
 | `/fct family xbox` · `playstation` · `switch` · `reset` | Sets the controller type, or forgets it |
@@ -117,6 +119,7 @@ More detail, including how to report a controller, is in [docs/controllers.md](d
 | `/fct status` | Prints the controller, layout and state |
 | `/fct selftest` | Prints details for a bug report and turns the debug log on |
 | `/fct ringlog` | Prints the last ring events, for a ring bug report (Rings module) |
+| `/fct rotlog` | Prints the last rotation presses, for a rotation bug report (Rotations module) |
 | `/fct cleanup` | Finds duplicate FCT: macros and stray hidden action slots left by earlier versions, and tidies them |
 | `/fct whatsnew` | Shows what's new in this version, and turns the What's new window back on |
 | `/fct debug on` · `off` | Debug log, stored in the SavedVariables |
@@ -139,11 +142,11 @@ More detail, including how to report a controller, is in [docs/controllers.md](d
 
 ## Uninstalling
 
-Type `/fct release` first. It empties the addon's hidden slots on keyboard bars 6–8 and deletes its `FCT:` macros, so nothing is left in your action bars or macro list. (A `/reload` before uninstalling puts them back.) Then disable or delete the addon and its three module folders. Logging out with the addon disabled already puts the game's controller setup back to default.
+Type `/fct release` first. It empties the addon's hidden slots on keyboard bars 6–8 and deletes its `FCT:` macros, so nothing is left in your action bars or macro list. (A `/reload` before uninstalling puts them back.) Then disable or delete the addon and its four module folders. Logging out with the addon disabled already puts the game's controller setup back to default.
 
 ## FAQ
 
-**Will this get me banned?** No. It's an ordinary addon. It uses the game's own controller config, the same mapping the game's options write, plus secure action buttons. Nothing is automated: one press is still one action.
+**Will this get me banned?** No. It's an ordinary addon. It uses the game's own controller config, the same mapping the game's options write, plus secure action buttons. Nothing happens without your press. With Rotations, a press casts the first spell on your own list that is due.
 
 **Does it work in combat?** Yes. Your layout, moved actions, touch bars and glyphs work in and out of combat. Only the settings window closes when combat starts, and it offers to reopen afterwards.
 

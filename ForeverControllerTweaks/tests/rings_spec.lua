@@ -279,9 +279,10 @@ ns.Device = { Current = function() return { key = "054c/0ce6" } end, SwapTargets
 ns.SlotView = { New = function(parent)
 	local view = frame(nil, nil, parent)
 	function view:SetSlot(slot, icon) self.slot, self.fallback = slot, icon end
+	function view:SetSpell() end
 	view.text = frame(nil, nil, view)
 	return view
-end, HealerBadge = function(f, shown) f.badge = shown end, RingMarker = function(f, shown) f.marker = shown end }
+end, HealerBadge = function(f, shown) f.badge = shown end, RingMarker = function(f, shown) f.marker = shown end, AfterBadge = function() end, EntryAfter = function() end, EntrySpell = function() end }
 -- The cast fill, recorded: what it was made on and which spell each icon reports (SlotView.CastFill does the drawing).
 local castFills = {}
 function ns.SlotView.CastFill(parent, anchor, spellOf)
@@ -388,11 +389,12 @@ W.combat = false
 local ringEntry = Actions.Find("ring:" .. heals.id)
 check(ringEntry and ringEntry.kind == "ring" and ringEntry.name == "Open ring: Heals" and ringEntry.category == "Rings", "catalog: the Rings category")
 check(select(2, Rings.SetSlot(heals.id, 2, ringEntry)) == "A ring can't open another ring.", "rings: no ring in a ring")
+check(select(2, Rings.SetSlot(heals.id, 2, { id = "rotation:1", name = "Rotation: Arms", kind = "rotation" })) == "A ring can't run a rotation." and heals.slots[2] == nil, "rings: no rotation in a ring")
 check(select(2, Rings.SetSlot(heals.id, 2, { id = "bind:autorun", name = "Auto-run", kind = "bind" })) == ns.Actions.WHOLE_NOTE, "rings: no Auto-run (a whole-button binding) in a ring")
 
 -- Written for the snippets, out of combat.
 local p = "r" .. heals.id
-check(ring.attrs[p .. "n"] == 8 and ring.attrs[p .. "t1"] == "spell" and ring.attrs[p .. "v1"] == 133 and ring.attrs[p .. "v3"] == 639 and ring.attrs[p .. "t2"] == nil, "secure: slot attributes written")
+check(ring.attrs[p .. "n"] == 8 and ring.attrs[p .. "t1"] == "spell" and ring.attrs[p .. "v1"] == "Fireball" and ring.attrs[p .. "v3"] == 639 and ring.attrs[p .. "t2"] == nil, "secure: slot attributes written")
 check(ring.attrs[p .. "k5"] == "item" and ring.attrs[p .. "k7"] == "macrotext" and ring.attrs[p .. "v7"] == "/sit", "secure: item and macro text")
 check(ring.attrs["ps-lstick"] == 1 and ring.attrs["ps-rstick"] == 2 and ring.attrs[p .. "s"] == "right" and math.abs(ring.attrs["dx8-3"] - 1) < 1e-9 and math.abs(ring.attrs["dy8-5"] + 1) < 1e-9 and ring.attrs["dx9-1"] == nil, "secure: right stick index and slot directions, none past 8")
 
@@ -618,7 +620,7 @@ aim(0, 0)
 press("PADDRIGHT", true)
 check(ring.shown and ring.attrs["ps-mode"] == "hold", "face: D-pad right opens the ring")
 aim(0)
-check(press("PADDRIGHT", false) == "spell 133" and not ring.shown and dpadRight.attrs.typerelease == "spell", "face: D-pad right's release fires slot 1")
+check(press("PADDRIGHT", false) == "spell Fireball" and not ring.shown and dpadRight.attrs.typerelease == "spell", "face: D-pad right's release fires slot 1")
 
 -- Stick keys (GamePadStickAxisButtons on): flick to a slot, let the stick go, the last direction key up fires it and
 -- the ring closes, as the native radial menu does; the button's release no longer has to.
@@ -786,7 +788,7 @@ check(#Rings.Trace <= 40, "ringlog: keeps the last 40")
 local KEYS_AT = { [0] = { "UP" }, [45] = { "UP", "RIGHT" }, [90] = { "RIGHT" }, [135] = { "RIGHT", "DOWN" }, [180] = { "DOWN" }, [225] = { "DOWN", "LEFT" }, [270] = { "LEFT" }, [315] = { "LEFT", "UP" } }
 local function want(i)
 	local actionType, _, value = Rings.Attributes(Rings.Resolve(heals.slots[i]))
-	return actionType .. " " .. tostring(value)
+	return actionType .. " " .. tostring(actionType == "spell" and Actions.CastName(value) or value)
 end
 -- Two layouts: other kinds on the diagonals, then spells there (the reported case: Seal and Judgement stuck on the
 -- diagonals while Jump, below, fired).
@@ -1099,7 +1101,7 @@ do
 	check(trace[#trace - 1]:find(" close$") and trace[#trace]:find(" open " .. second.id .. " ", 1, true), "second ring: the first closed before it opened")
 	aim(0)
 	check(press("PADDRIGHT", false) == nil and ring.shown and ring.attrs["ps-ring"] == second.id, "the first button's release: nothing fired, the second ring stays")
-	check(press("PADDLEFT", false) == "spell 133" and not ring.shown, "the second button's release fires it")
+	check(press("PADDLEFT", false) == "spell Fireball" and not ring.shown, "the second button's release fires it")
 	nextFrame()
 	assert(Rings.Delete(second.id))
 end
@@ -1382,7 +1384,7 @@ aim(90)
 check(press("PAD1", false) == nil and not ring.shown, "stick: dynamic on a face button, the right stick doesn't pick")
 press("PAD1", true)
 aimLeft(0)
-check(press("PAD1", false) == "spell 133", "stick: dynamic on a face button, the left stick picks")
+check(press("PAD1", false) == "spell Fireball", "stick: dynamic on a face button, the left stick picks")
 W.combat = false
 assert(Rings.SetStick(heals.id, "right"))
 assert(ns.Face.SetCellEntry("DR", "T", nil))
@@ -1537,7 +1539,7 @@ local writes = #W.writes
 check(click(touch, true) == nil and ring.shown and ring.attrs["ps-mode"] == "touch", "touch: a tap opens")
 check(W.cvars.GamePadStickAxisButtons == "1" and #W.writes == writes and lastHold() == false, "touch: a touch ring leaves GamePadStickAxisButtons and Remap alone")
 local slot1 = frames.ForeverControllerTweaksRingSlot1
-check(click(slot1, false) == "spell 133" and not ring.shown, "touch: a slot tap fires and closes")
+check(click(slot1, false) == "spell Fireball" and not ring.shown, "touch: a slot tap fires and closes")
 click(touch, true)
 check(click(touch, true) == nil and not ring.shown, "touch: a second tap on the button closes")
 click(touch, true)
@@ -1858,13 +1860,13 @@ press("PAD1", true)
 press("PAD2", true)
 check(not ring.shown and press("PAD1", false) == nil, "last: B still cancels")
 click(touch, true)
-check(ring.shown and click(slot1, false) == "spell 133" and annLast()[1] == 1, "last: a tapped slot is remembered")
+check(ring.shown and click(slot1, false) == "spell Fireball" and annLast()[1] == 1, "last: a tapped slot is remembered")
 W.combat = false
 assert(Rings.SetShow(heals.id, "toggle"))
 W.combat = true
 press("PAD1", true)
 check(press("PAD1", false) == nil and ring.shown, "last: a Toggle ring's release only opens it")
-check(press("PAD1", true) == nil and press("PAD1", false) == "spell 133" and not ring.shown, "last: A again (the ring's now) fires the last slot")
+check(press("PAD1", true) == nil and press("PAD1", false) == "spell Fireball" and not ring.shown, "last: A again (the ring's now) fires the last slot")
 W.combat = false
 assert(Rings.SetShow(heals.id, "hold"))
 assert(Rings.SetSlot(heals.id, 1, Actions.Find("game:sit")))
@@ -1881,6 +1883,27 @@ ns.Face.CharDB().ringLast[heals.id] = { 7, "game:sit" }
 ns.Fire("PLAYER_ENTERING_WORLD")
 check(ring.attrs[p .. "l"] == 7 and Rings.LiveIcon(heals.id) == heals.slots[7].icon, "last: restored after a reload while the slot holds it")
 check(Rings.LiveIcon(999) == "Interface\\Icons\\INV_Misc_QuestionMark", "live icon: an unknown ring")
+-- What the ring's face draws its cooldown from: the shown slot's spell or item, by id; nothing for macro text, the ring's
+-- own icon, an empty or unknown ring.
+do
+	local function source() local kind, id = Rings.LiveSource(heals.id) return tostring(kind) .. " " .. tostring(id) end
+	check(source() == "nil nil" and Rings.LiveSource(999) == nil, "source: a game action has none, nor an unknown ring")
+	local picks, old = ns.Face.CharDB().ringLast, ns.Face.CharDB().ringLast[heals.id]
+	picks[heals.id] = { 3, "spellgroup:Holy Light" }
+	check(source() == "spell 639", "source: the last slot's spell, its top rank")
+	picks[heals.id] = { 5, "item:6948" }
+	check(source() == "item 6948", "source: another slot used, an item")
+	picks[heals.id] = nil
+	check(source() == "nil nil" and Rings.LiveIcon(heals.id) == heals.slots[1].icon, "source: no pick, the first slot's, here a game action: " .. source())
+	assert(Rings.SetIcon(heals.id, 77))
+	check(Rings.LiveIcon(heals.id) == 77 and source() == "nil nil", "source: the ring's own icon has none")
+	assert(Rings.SetIcon(heals.id, nil))
+	picks[heals.id] = old
+	local empty = assert(Rings.New())
+	check(Rings.LiveSource(empty.id) == nil, "source: an empty ring has none")
+	assert(Rings.Delete(empty.id))
+	ns.Fire("PLAYER_ENTERING_WORLD")
+end
 -- The marker hides on every button of a ring while it is open (ps-ring), and the touch buttons redraw.
 check(touch.view.text.marker == true and not Rings.IsOpen(heals.id), "marker: on the touch button that opens the ring")
 W.combat = true
@@ -2102,7 +2125,7 @@ check(select(2, Rings.New()):find("most there can be", 1, true), "rings: at most
 -- Repair: bad rings, ids, names, counts, icons and slots, and bindings to rings that are gone.
 local db = {
 	rings = { nextId = "x", list = {
-		[1] = { id = 1, name = "  Heals  ", count = 99, stay = true, cast = "button", slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} } } },
+		[1] = { id = 1, name = "  Heals  ", count = 99, stay = true, cast = "button", slots = { [1] = { id = "spell:133", name = "Fireball", icon = 1 }, [2] = "bad", [13] = { id = "spell:1" }, [3] = { id = "ring:1" }, [4] = { id = "item:6948", icon = {} }, [5] = { id = "rotation:1", name = "Rotation: Arms", icon = 1, kind = "rotation" } } },
 		[2] = { id = 1, name = "dup" }, [3] = "junk", x = { id = 5 }, [4] = { id = 7, icon = {}, slots = "no", stick = "up", show = "press", style = "round", middle = "first", stay = "yes", cast = "stick" },
 	} },
 	ringMarker = "yes",
@@ -2136,6 +2159,7 @@ local s = list[1].slots
 check(s[1].id == "spell:133" and s[1].kind == "spell" and s[2] == nil and s[3] == nil and s[13] == nil and s[4].icon == nil and s[4].name == "item:6948" and next(list[2].slots) == nil, "repair: slots")
 local bobCells = db.chars["Player-0-Bob"].cells.dev.FB
 check(bobCells.T == nil and bobCells.L.id == "spell:133" and db.chars["Player-0-Bob"].touch.bars.left[1].T.id == "ring:7", "repair: a binding to a missing ring dropped, the others kept")
+check(s[5] == nil and table.concat(fixes, ","):find("rings.1.slots.5", 1, true), "repair: a rotation in a ring slot dropped")
 check(#fixes >= 10, "repair: each fix reported (" .. #fixes .. ")")
 local clean = {}
 Rings.Repair(clean, function() error("a fresh db needs no repair") end)
@@ -2209,6 +2233,40 @@ for n = Rings.MIN_SLOTS, Rings.MAX_SLOTS do
 		covered = covered and math.abs(lo + half) < EPS and math.abs(hi - half) < EPS
 	end
 	check(covered, "look: " .. n .. " slots, each highlight spans its wedge edge to edge; the pick's directions are the wedge centres")
+end
+
+-- Mounts: a journal mount and a spellbook one (a class mount) are cast by name, as the client ignores a mount's spell id; a
+-- mount item is used. A ranked spell keeps its id, unless the journal says it is a mount.
+do
+	W.combat = false
+	local item, name, known = C_Item.GetItemSpell, C_Spell.GetSpellName, C_Container.GetContainerItemInfo
+	C_Item.GetItemSpell = function() return "Use" end
+	C_Container.GetContainerItemInfo = function() return { itemID = 5656, itemName = "Brown Horse Bridle", iconFileID = 12 } end
+	local count = #BOOK
+	BOOK[count + 1] = { spellID = 13819, name = "Summon Warhorse", subName = "Summon" }
+	ns.Fire("SPELLS_CHANGED")
+	assert(Rings.Delete(Rings.List()[#Rings.List()].id))
+	local stable = assert(Rings.New())
+	for i, id in ipairs({ "mount:7", "spell:13819", "item:5656", "spell:635" }) do put(stable.id, i, id) end
+	local slot = frames.ForeverControllerTweaksRingSlot1
+	local function armed(i)
+		secure(ring.RunAttribute, ring, "_arm", "slot1", "type", stable.id, i)
+		local a = slot.attrs
+		return tostring(a.type) .. " " .. tostring(a.spell or a.item)
+	end
+	check(armed(1) == "spell Swift Horse", "mounts: a journal mount by its spell's name: " .. armed(1))
+	check(armed(2) == "spell Summon Warhorse", "mounts: a spellbook mount by name: " .. armed(2))
+	check(armed(3) == "item item:5656", "mounts: a mount item is used: " .. armed(3))
+	check(armed(4) == "spell 635", "mounts: a ranked spell keeps its id: " .. armed(4))
+	check(stable.slots[1].id == "mount:7" and select(3, Rings.Attributes(Actions.Find("mount:7"))) == 4321, "mounts: stored by id, the display's id kept")
+	C_MountJournal.GetMountFromSpell = function(id) return id == 635 and 9 or nil end
+	C_Spell.GetSpellName = function(id) return id == 635 and "Holy Light" or nil end
+	ns.Fire("PLAYER_ENTERING_WORLD")
+	check(armed(4) == "spell Holy Light", "mounts: two spells of one name that are mounts, by name: " .. armed(4))
+	check(armed(1) == "spell Horse", "mounts: without a spell name, the journal's: " .. armed(1))
+	C_MountJournal.GetMountFromSpell, C_Spell.GetSpellName, C_Item.GetItemSpell, C_Container.GetContainerItemInfo = nil, name, item, known
+	BOOK[count + 1] = nil
+	assert(Rings.Delete(stable.id))
 end
 
 print = function() end

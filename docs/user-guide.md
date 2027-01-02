@@ -51,7 +51,7 @@ In every window:
 - **D-pad:** move the focus. Hold a direction to repeat. The sticks don't move the focus.
 - **Cross:** select.
 - **Circle:** back or close.
-- **L1 / R1:** switch tabs: Bindings, Touch, Keyboard, Rings, Tweaks and Settings (Touch, Keyboard and Rings show only while that module is on).
+- **L1 / R1:** switch tabs: Bindings, Touch, Keyboard, Rings, Rotations, Tweaks and Settings (Touch, Keyboard, Rings and Rotations show only while that module is on).
 - **Triangle:** **More**, the same menu on every screen: presets, undo, controller type and setup, Learn, keyboard settings (with the Keyboard module), minimap icon and reset.
 
 The footer always lists the buttons you can use, and tooltips explain the focused item.
@@ -62,17 +62,18 @@ While a window is open, its buttons only drive the window, but your crossbar sti
 
 ## Modules
 
-Forever Controller Tweaks comes as the main addon plus three modules, all in the one download. In the game's **AddOns** list the modules sit under **Forever Controller Tweaks**:
+Forever Controller Tweaks comes as the main addon plus four modules, all in the one download. In the game's **AddOns** list the modules sit under **Forever Controller Tweaks**:
 
 | Module | What it adds |
 |---|---|
 | **Forever Controller Tweaks: Touch** | The touch bars and the **Touch** tab. |
 | **Forever Controller Tweaks: Keyboard** | The on-screen keyboard, its suggestions, the **Keyboard** tab and the keyboard entries in More and Options. |
 | **Forever Controller Tweaks: Rings** | Action rings, the **Rings** tab, `/fct rings` and **Open ring** in the action picker. |
+| **Forever Controller Tweaks: Rotations** | Rotations, the **Rotations** tab, `/fct rotations`, `/fct rotlog` and the **Rotations** category in the action picker. |
 
 The main addon (bindings, modifiers, glyphs, controller setup and the **Tweaks** tab) works on its own. To turn a module off, untick it in the AddOns list (or on the character screen's **AddOns** button) and `/reload`. Its tab, menu entries and commands go away; its settings stay saved and come back when you turn it on again. A module needs the main addon, so turning the main addon off turns them all off.
 
-With **Rings** off, a button that holds **Open ring** does nothing. Its cell is greyed in Bindings and Touch, and its tooltip says the Rings module is off.
+With **Rings** off, a button that holds **Open ring** does nothing. Its cell is greyed in Bindings and Touch, and its tooltip says the Rings module is off. The same goes for **Rotations** and a button that holds a rotation.
 
 ## Bindings
 
@@ -134,7 +135,7 @@ Pressing a stick can hold actions too. **L3** has a row at the bottom of the lef
 
 ### Action picker
 
-- **L1 / R1** switch categories: Spells, Items, Mounts, Macros, Movement, Targeting, Combat, Windows, Misc, AddOns and Rings.
+- **L1 / R1** switch categories: Spells, Items, Mounts, Macros, Movement, Targeting, Combat, Windows, Misc, AddOns, Rings and Rotations.
 - **L2 / R2** page through long lists. Hold the D-pad to scroll faster.
 - **Cross** assigns the action, **Triangle** shows its details, **Square** clears the cell, and **Circle** closes the picker.
 - An entry that can't go on this cell is greyed out. Select it to read why.
@@ -227,6 +228,85 @@ Radial menus of actions you build yourself. Open the **Rings** tab, or `/fct rin
 - `/fct ringlog` prints the last ring events. Add those lines to a ring bug report.
 - `/fct debug on` keeps a debug log; `/fct debug show` prints its newest lines in chat (`/fct debug show 30` for more, up to 50).
 
+## Rotations
+
+A rotation is a list of spells on one button. Each press casts the first spell on the list that is due. Open the **Rotations** tab, or `/fct rotations`. Each character has its own rotations, up to 20, with up to 20 spells in each.
+
+- **New rotation** offers **My spells**, every ready-made list for your class, then **Empty**.
+  - **My spells** is made from the spells you know now, at any level. It doesn't add the ones you learn later: add those yourself, or make a new one.
+  - A ready-made list is grey until you know its main spell, and says which one to learn. It leaves out the other spells you don't have yet.
+  - Lists by class: Warrior **Arms**, **Fury**, **Tank**; Paladin **Damage**, **Tank**; Hunter **Ranged**, **Melee**; Rogue **Assassination**, **Combat**, **Subtlety**; Priest **Shadow**, **Holy damage**; Shaman **Enhancement**, **Elemental**; Druid **Cat**, **Bear**, **Balance**; Warlock **Affliction**, **Demonology**, **Destruction**, **Many enemies**; Mage **Arcane**, **Fire**, **Frost**, **Many enemies**.
+  - A rotation doesn't change when you learn a new main spell: make a new one.
+- **Triangle** opens **Rename** and **Delete** for the selected rotation; **Square** on a rotation renames it too. Deleting it clears every button that holds it.
+- **The spells** are on the right, in the order a press tries them. **Add spell** opens the action picker with your spells. **Cross** on a spell opens its menu: **When**, **And also**, **Move up**, **Move down** and **Remove**. **Square** removes it at once.
+- A spell always casts the highest rank you know. One this character doesn't know is grey and skipped.
+- **Using it:** put the rotation on any face, D-pad, paddle or touch cell in Bindings or Touch (the picker's **Rotations** category). Tap the button for every cast. Its icon is the spell to cast next. During a cast or the global cooldown, it is the spell for the moment that ends. With nothing ready, it is the spell that is ready next, in grey. A small icon at the top middle of the button shows the next different spell. If no other spell comes within 30 seconds, it shows the one a press casts after this one, even if that is the same spell again. In Bindings and the Touch tab, a cell that holds a rotation has a small circular arrow on its top right corner.
+- **Target next enemy**, under the spells, is a setting of the selected rotation: in a fight with no living target, a press targets the nearest enemy first. Off by default.
+
+**When** says what must be true for a spell to be cast. Every spell must also be off cooldown, in range and something you can pay for. The list shows only what fits your class and the spell:
+
+| When | Casts |
+|---|---|
+| When ready | whenever it can be cast |
+| Keep on target | when its effect is missing from the target or about to run out |
+| Keep on me | when its buff is missing from you |
+| With (a buff) | while you have that buff, such as Shadow Trance |
+| 1+ to 5+ combo points | with that many or more (rogue, druid). A finisher that leaves an effect, such as Slice and Dice or Rupture, also waits until that effect is gone |
+| 2+ to 5+ enemies | with that many enemies or more in range |
+| 1 enemy | with no more than one enemy in range |
+| 30+ rage | with 30 rage or more (warrior, druid) |
+| Once per fight | once in every fight |
+| To start a fight | once, only before the fight has started. Good for a long cast. Only under **When**, not under **And also** |
+| When nearly instant | when a buff has cut its cast time to under a third, such as a Lightning Bolt with five Maelstrom Weapon. Only under **When**, for spells with a cast time |
+| Target is casting | while the target is casting a spell |
+| Boss or elite | when the target is a boss or an elite |
+
+**Keep on target** on a paladin's Seal of the Crusader, Light, Wisdom or Justice casts the seal to be judged: when what its Judgement leaves is missing from the target and Judgement is ready. After Judgement, your other seal comes back.
+
+**And also** adds up to three further conditions. The spell is cast only when all of them are true. Tick them in the lists **Me**, **Target** and **Fight**. **Nothing else** takes them all off again. Most come with their opposite, and ticking one unticks the other:
+
+| And also | Opposite |
+|---|---|
+| I have aggro (the target attacks you) | I don't have aggro |
+| My health under 30, 50 or 80% | My health 30, 50 or 80% or more |
+| My mana under 20, 50 or 80% (rage or energy when you use that) | My mana 20, 50 or 80% or more |
+| 30+ rage, 1+ to 5+ combo points | Under 30 rage, fewer combo points |
+| While moving | Standing still |
+| Stealthed | Not stealthed |
+| I have a pet out | No pet out |
+| In a group | Not in a group |
+| Target health under 20, 35, 50 or 80% | Target health 20, 35, 50 or 80% or more |
+| Target is casting | Target isn't casting |
+| Boss or elite | Normal enemy |
+| Elite (not a boss) | Not an elite |
+| Boss (a skull instead of a level, or a world boss) | Not a boss |
+| Target is a caster (it uses mana) | Target isn't a caster |
+| Target is a player | Target isn't a player |
+| Target is a Beast, Dragonkin, a Demon, an Elemental, a Giant, Undead, a Humanoid or Mechanical | Target isn't one |
+| In a fight | Out of a fight |
+| 2+ to 5+ enemies | Fewer enemies, or 1 enemy |
+
+In dungeons the game can hide aggro, health, mana and the target's kind from addons. A spell with such a condition is skipped then, whichever of the two you ticked.
+
+Why the next spell changes, apart from a cast, a cooldown or a buff:
+
+- **Range:** a spell is skipped once its target has been out of its range for a moment, while another spell of the rotation still reaches.
+- **Moving:** spells with a cast time and channeled spells are skipped while you move. They come back when you stop.
+- **Enemies nearby:** the count goes up at once. It goes down two seconds after enemies die, leave or go out of view.
+- **A spell the game refused:** it is skipped for 2 to 8 seconds. Facing away, no line of sight, moving, or being stunned or silenced doesn't count: the same spell stays next.
+
+`/fct rotlog` shows the reason for each change.
+
+Limits:
+
+- It never casts by itself: no press, no cast.
+- It is new, and a game patch may stop it from working. You can turn the Rotations module off on its own.
+- The enemy counts need enemy nameplates on.
+- Spells only: no items, macros or pet spells. A rotation can't go in a ring.
+- Rotations are changed out of combat only.
+- They stay on this computer: sync, **Export** and **Import** leave them out.
+- `/fct rotlog` prints the last presses and what each one tried. Add those lines to a rotation bug report.
+
 ## Healer mode
 
 Any button that holds a heal can open a ring of your group instead: aim at someone and let go to cast on them.
@@ -307,7 +387,7 @@ Small conveniences, on the **Tweaks** tab (the one before Settings). **Each one 
 
 ### Camera
 
-- **Camera zoom:** where the camera sits, in yards, up to the game's own limit. Cross, then D-pad left / right move it a yard at a time and the camera follows at once; it goes back there when you log in. Until you move it, the addon never touches your camera, and the slider shows where the camera is now.
+- **Camera zoom:** minus moves the camera closer and plus farther, 2 yards a press, with the distance now between them. Click or tap them, or press Cross, then D-pad left / right (hold to repeat). It moves the camera at that moment only: nothing is saved, and the addon never moves your camera when you log in.
 
 ### Loot & gear
 

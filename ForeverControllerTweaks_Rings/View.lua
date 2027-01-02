@@ -431,14 +431,6 @@ local function glow(view, show)
 	end
 end
 
--- The spell or item a slot draws from: ("spell", id) or ("item", id); nil for macro text (icon only).
-local function source(entry)
-	local actionType, _, value = Rings.Attributes(entry)
-	if actionType == "spell" then return "spell", value end
-	if actionType == "item" then return "item", tonumber(tostring(value):match("%d+")) end
-	if actionType == "toy" then return "item", value end
-end
-
 local LOOK = {}
 function LOOK.spell(view, id)
 	setDuration(view.cooldown, C_Spell.GetSpellCooldownDuration(id))
@@ -475,7 +467,7 @@ end
 
 -- One view's states, guarded: in combat a value may be secret, and a failed read leaves that view as drawn.
 local function drawStates(view, withRange)
-	local kind, id = source(view.entry)
+	local kind, id = Rings.Source(view.entry)
 	if not (kind and id) or view.cant then return end
 	if not withRange then
 		local ok, err = pcall(LOOK[kind], view, id)
@@ -787,7 +779,7 @@ local SET_TIP = { spell = "SetSpellByID", item = "SetItemByID" }
 local function actionTip(i)
 	local entry = i and views[i] and views[i].entry
 	if not entry then return tip(nil) end
-	local kind, id = source(entry)
+	local kind, id = Rings.Source(entry)
 	local method = kind and id and SET_TIP[kind]
 	tip(i .. entry.id, function(t)
 		if method then return t[method](t, id) end

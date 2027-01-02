@@ -4,7 +4,7 @@ The specs (see [CONTRIBUTING.md](../CONTRIBUTING.md)) cover the logic. This chec
 
 ## Setup
 
-1. Link or copy `ForeverControllerTweaks/` and its three `ForeverControllerTweaks_*` module folders into `_forever_/Interface/AddOns/`. **Restart the game completely** after adding new files.
+1. Link or copy `ForeverControllerTweaks/` and its four `ForeverControllerTweaks_*` module folders into `_forever_/Interface/AddOns/`. **Restart the game completely** after adding new files.
 2. Turn on **Enable Gamepad UI (Beta)**, and turn off any other addon that writes the controller config.
 3. In chat:
    - `/fct selftest`
@@ -48,7 +48,7 @@ Use only the controller for this part, except where a step names Options.
    - type in Options' search box: no "blocked" message or popup names this addon;
    - from the Game Menu, Log Out (then cancel) and Return to Game still work;
    - `/reload`, then check `Logs/taint.log`: no line names this addon.
-4. **Navigation:** the D-pad moves the focus everywhere, and holding it repeats. The sticks don't move it. L1/R1 switch Bindings → Touch → Keyboard → Rings → Tweaks and back. Every footer lists working buttons.
+4. **Navigation:** the D-pad moves the focus everywhere, and holding it repeats. The sticks don't move it. L1/R1 switch Bindings → Touch → Keyboard → Rings → Rotations → Tweaks → Settings and back. Every footer lists working buttons.
 5. **Look:** every window, dialog, tooltip and footer matches the game's own windows. At UI scale 1.15 and at 1280×800, nothing is cut off.
 
 ## C. Bindings and the picker
@@ -125,6 +125,8 @@ Repeat part A, steps 1–3, and part C, step 3, on every controller you have: Xb
    - Open it from a touch button and click a slot with the mouse: the slot under the pointer fires.
    - In combat, open a Compact ring, close it, then open a Full ring (and back): each ring's slots click where they're drawn.
 10. `/fct ringlog` prints the last ring events.
+11. **Mounts.** Put a mount from the Mounts category, a class mount from your spells (a paladin's warhorse) and **Random favorite mount** in a ring. Standing still, outdoors and out of combat, use each one: the cast bar fills and you mount. Use the same slot again: you get off. Try it with the stick let go, with the button let go and from a touch button. Then use a shapeshift or another spell without ranks and a lower rank of a ranked spell: each casts as before.
+12. **Cooldown on the closed ring.** Set Middle to **Use last**. Use a spell with a cooldown from the ring, then a potion: with the ring closed, its crossbar button, D-pad or back button and touch button show the sweep of the slot whose icon they show, and the countdown numbers when the game's setting has them on. Using another slot moves it. Do it in combat too. With an icon picked for the ring and Middle on **Cancel**, no sweep.
 
 ## I. Keyboard and chat
 
@@ -362,11 +364,12 @@ Back up `WTF/Account/<ACCOUNT>/SavedVariables/ForeverControllerTweaks.lua` first
 
 1. Picker → **Misc** → **Zoom in** on a D-pad cell, **Zoom out** on another. A press: one step. Hold: the camera keeps moving until you let go. Hold it while a fight starts: it stops. In combat: they still work. On a touch button: a tap is one step.
 2. `/console taintLog 2`, use both in and out of combat, `/reload`: `taint.log` has no ForeverControllerTweaks line, and no "blocked" line in chat. **Say whether** `CameraZoomIn` or `MoveViewInStart` was blocked in combat (both are expected to be free to call).
-3. Tweaks → **Camera → Camera zoom**: before you touch it, it shows where the camera is now. D-pad right: the camera moves out at once; it never goes past the game's limit (the slider stops there). `/reload` or log in again: the camera goes back to that distance once, a second after the world loads (after the fight if you're in one).
+3. Tweaks → **Camera → Camera zoom**: it shows where the camera is now. Cross, then D-pad right: the camera moves 2 yards out at once; D-pad left: 2 yards in; holding repeats, and it stops at the game's own limits. Clicking or tapping minus and plus does the same, and the distance follows.
+4. Zoom somewhere else, then `/reload`, and log out and in: the addon doesn't move the camera, also with a distance saved by an older version, and also after a sync.
 
 ### P5. Sync between 1.5.2 and 1.5.1
 
-1. Two computers on 1.5.2: rings (per character), touch buttons (per profile) and Camera zoom sync, every character under its `Player-…` ID. Old name-keyed records are never synced.
+1. Two computers on 1.5.2: rings (per character) and touch buttons (per profile) sync, every character under its `Player-…` ID. Old name-keyed records are never synced.
 2. One computer on 1.5.1, the other on 1.5.2: after the 1.5.2 one wrote, the 1.5.1 one says sync is paused because another computer has a newer Controller Tweaks, and writes nothing.
 3. Export on 1.5.1, import on 1.5.2: the rings go to this character, the touch buttons to this character's profile.
 
@@ -678,6 +681,71 @@ With the guide window open, open the on-screen keyboard in an empty chat box, al
 5. **Hearth step:** "Hearthing to <place>, back soon" and "Hearthing, brb".
 6. **Go-to step:** "On my way to <subzone>"; in a party also "Heading out, follow me".
 7. Close the guide window, or play without the guide installed: the old quest lines for the quest you track, nothing else changes. No Lua error in either case, and `taint.log` stays clean.
+
+## U. Rotations
+
+Take a character with a ready-made list (any class, damage or tank). Turn on `/console taintLog 2` first, and enemy nameplates for step 6.
+
+1. **The tab:** open **Rotations** with L1 / R1 and with `/fct rotations`. No Lua error.
+   - With no rotations yet, the focus starts on **New rotation**, and the text on the right says it has ready-made lists.
+   - **New rotation** offers **My spells**, every list for your class, then **Empty**, each with an icon and a tip. A list whose main spell you don't know is grey, says "Learn ... first." and can't be picked. The note doesn't run into the name.
+   - Pick **My spells**, on a low-level character too: it's selected, and the spells you know are on the right with their conditions. Do the same with a ready-made list.
+   - A rotation that isn't on a button yet says so in its tooltip.
+   - Cross on a spell: set **When**, move it up and down (the focus stays on it), remove it. **Add spell** shows spells only.
+   - **And also** opens **Me**, **Target** and **Fight**. Tick a condition: the list stays open on it and the spell's row shows it. Tick its opposite: the first tick goes. Untick it again. A fourth tick is refused with a message. **Nothing else** clears them all. Every line has a tip.
+   - Fill one with 20 spells: the list scrolls with the focus, and nothing runs into the conditions.
+   - Rename it with the on-screen keyboard and with a real one.
+   - It looks like the Rings tab. Take a screenshot of the tab, a spell's menu and the When list.
+2. **On a button:** put the rotation on a face button from the picker's **Rotations** category. The button shows the icon of the spell the next press casts.
+   - In Bindings its cell has a small circular arrow on the top right corner. So have a D-pad cell, a paddle cell and a Touch tab cell with a rotation, also with the Rotations module off.
+   - Put a spell, a ring or a Healer mode spell there, or clear the cell: the arrow is gone. The green cross and the ring arrow are as before. The crossbar and the touch buttons never show the circular arrow.
+3. **On a dummy or a mob:** tap the button. A damage-over-time spell is cast once and again near its end, the filler goes in between, and nothing is cast twice in a row by mistake.
+   - **To start a fight**, on a caster: out of combat, keep tapping with a mob targeted. The long cast goes out once, and the next spell follows it while the bolt still flies. Start a second fight by letting a mob hit you: the long cast is skipped.
+   - **When nearly instant**, on a shaman with Maelstrom Weapon (Lightning Bolt) or a mage with Heating Up (Pyroblast): the spell is cast once the buff has made it nearly instant, and not before.
+4. A spell with a cooldown is used when it's ready and never holds up the rest.
+5. **Change target:** the damage-over-time spells start again on the new one.
+6. **Two or more enemies:** a spell set to **2+ enemies** switches on, and off again when one is left.
+7. Stand out of range, turn away, run out of mana: once you're back, the rotation goes on by itself with the next taps.
+8. **Target next enemy:** ticked, a press in a fight without a living target takes the nearest enemy. Unticked, it doesn't.
+9. **After the fight:** the crossbar, rings, the game's own wheels, Back and Jump still work. No "action blocked" message.
+10. Repeat 3 to 7 with the rotation on a touch button, and in a dungeon.
+11. **Combat:** start a fight with the tab, a menu and the rename box open in turn: each closes. Nothing in a rotation can be changed during the fight.
+12. **Module off:** untick Rotations in the AddOns list and `/reload`. The tab is gone, and the button that holds the rotation is grey in Bindings and does nothing.
+13. **The next spell stays put:** watch the icon, and read `/fct rotlog` after each. It gives the reason for every change.
+    - Walk out of a melee spell's range and back, then step back and forth at its edge. The icon changes once out and once in, and doesn't flicker.
+    - Turn your back to the mob and tap for three seconds: the icon stays, and the log says "not facing, nothing benched". Do the same behind a wall.
+    - Tap while running, with a spell with a cast time first on the list: the first instant spell is cast. Stop: the first spell is back at once.
+    - With three enemies and a **3+ enemies** spell, turn the camera away and back within two seconds: the icon stays.
+14. **The spell after next:** a small icon at the top middle of the rotation's button shows it.
+    - It is round on a face button and square on a D-pad button. On a touch button it has the button's own shape. It looks like a small copy of the slot, and the slot's cooldown sweep and glow never cover it.
+    - It is there for as long as the button shows a spell. While the same filler comes again and again, it shows the spell that comes after the filler. In a rotation of one spell, it shows that spell.
+    - On a paladin, fight with Seal of the Crusader (Keep on target), Seal of Command, Judgement, Consecration (2+ enemies) and Holy Strike. The small icon never goes away. After Judgement of the Crusader, the button doesn't go back to the seal, unless the Judgement was resisted.
+    - It is still in its place after a press, and after the bar expands and shrinks again.
+    - No other button has one. Take the rotation off the button: the small icon goes with it.
+15. **With nothing ready**, stand still by a mob and watch the button.
+    - On a paladin with the Damage list: judge Seal of the Crusader, then use everything. While all of it cools down and the debuff is on the mob, the button shows the spell that is ready next, not Seal of the Crusader. The small icon shows the one after it.
+    - On the same paladin with a new target and Judgement ready: the button shows Seal of the Crusader, the small icon Judgement.
+    - On another class, with a list of spells that all have a cooldown: use them all. The button shows the one that is ready first and doesn't flicker while you wait.
+16. **Cooldown on the button:** the rotation button shows the cooldown sweep of the spell it shows.
+    - With everything on cooldown, the sweep runs on the button and ends when the spell is ready. When the icon changes, the sweep is the new spell's. It is round on a face button, square on the D-pad, and the same on a touch button.
+    - Without enough mana, rage or energy, or out of what the spell needs, the icon is tinted like on a normal button.
+    - Put a normal spell on the button instead: it has its own cooldown, nothing is left over. Turn the Rotations module off: a plain icon, no Lua error.
+    - After a fight, `/reload`. `ForeverControllerTweaksDB.rotLog` in the saved file has the icon changes of that fight, each with its reason.
+17. **The icon and the global cooldown:** watch the button in a fight, then read `/fct rotlog`.
+    - Cast the filler just before a better spell is ready. The button shows the better spell at once, for the whole global cooldown. It doesn't show the filler first.
+    - During a spell with a cast time, the button shows what comes after it. While you cast a filler that stays due, the icon stays.
+    - When a cast goes out, the spell of the small icon moves to the button. After a filler that is cast more than once, it moves there when it is ready.
+    - With everything on cooldown, or without mana for any spell, the icon is grey. It gets its colour back as soon as the spell can go out next.
+    - Every icon line in the log ends with what caused it: `[cast]`, `[press]`, `[target]`, `[fight]`, `[rotation]`, `[ready]` or `[held]`. A `[held]` line is a change none of the others explains, so there are few of them.
+18. **And also, in play:** a list of a filler and one spell above it, with these in turn. The icon and the press follow within half a second, without a flicker.
+    - **In a fight**, then **Out of a fight**: the spell is cast in the fight only, then before it only.
+    - **I have aggro** and **I don't have aggro**, in a group: the spell changes when a tank takes the mob and when you take it back.
+    - **Target health under 20%** (then 35, 50 and 80) and **20% or more**: watch the mob's health bar while you fight. The spell comes in and goes at that mark. Do the same with your own health and mana, and with rage or energy.
+    - **While moving**, **Stealthed**, **I have a pet out**, **In a group**, **Elite**, **Boss**, **Target is a player**, **Target is a caster** and one or two of the kinds, such as Humanoid: right with the condition and with its opposite.
+    - Three at once: the spell is cast only while all three are true.
+    - Aggro, health, mana and the kind again in a dungeon, in a fight. Write down any of them that no longer works there. It must be skipped then, in both forms, without a Lua error.
+    - A character with rotations from an older version: its **And also** is still there, and **Boss or elite** still means both.
+19. `/fct rotlog` prints the last presses and what each one tried. `taint.log` has no line naming ForeverControllerTweaks.
 
 ## Reporting results
 

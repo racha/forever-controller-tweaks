@@ -11,6 +11,9 @@
 --   local view = ns.SlotView.New(parent)   -- a Frame, mouse off; the caller sizes and anchors it
 --   view:SetShape("circle" | "square")     -- native slot art and mask for that shape
 --   view:SetSlot(slot | nil, fallbackIcon) -- draws every state of that action slot; nil or empty: the fallback icon
+--   view:SetSpell(spellID | nil, waiting)  -- without an action: that spell's cooldown and usable tint on the icon; waiting:
+--                                             the icon is grey whatever the game says of it
+--   view:SetSpell(id, nil, "spell" | "item") -- a ring's shown slot: that spell's or item's cooldown, no tint
 --   view:SetPressed(pressed, byMouse)      -- the native press look; returns the body's y offset and size step
 --   view:SetHovered(hovered)               -- the native mouse-over frame (the view has no mouse of its own)
 --   view:SetReserved(reserved)             -- the reserved face slots' black disc under the icon (off by default)
@@ -40,18 +43,25 @@ local CLAMP = "CLAMPTOBLACKADDITIVE"
 -- right, over everything on it. Made on first use; Bindings, Touch and the crossbar mirrors share it.
 local BADGE_ATLAS, BADGE_SIZE, BADGE_OUT = "groupfinder-icon-role-micro-heal", 14, 4
 SlotView.BADGE_ATLAS = BADGE_ATLAS
-function SlotView.HealerBadge(frame, shown)
-	local badge = frame.healerBadge
+local function cornerBadge(frame, key, atlas, shown)
+	local badge = frame[key]
 	if not badge and not shown then return end
 	if not badge then
 		badge = frame:CreateTexture(nil, "OVERLAY", nil, 7)
-		badge:SetAtlas(BADGE_ATLAS)
+		badge:SetAtlas(atlas)
 		badge:SetSize(BADGE_SIZE, BADGE_SIZE)
 		badge:SetPoint("TOPRIGHT", frame, "TOPRIGHT", BADGE_OUT, BADGE_OUT)
-		frame.healerBadge = badge
+		frame[key] = badge
 	end
 	badge:SetShown(shown)
 end
+function SlotView.HealerBadge(frame, shown) cornerBadge(frame, "healerBadge", BADGE_ATLAS, shown) end
+-- The game's circular arrow in the same corner, on a settings cell that holds a rotation: never a Healer cell. In play the
+-- slot has the spell after the next one instead (AfterBadge).
+function SlotView.RotationMark(frame, shown) cornerBadge(frame, "rotationMark", "UI-RefreshButton", shown) end
+-- The badge of the spell after a rotation's next one (AfterBadge): its size and how far under the top edge its centre is, as parts of the
+-- slot's width, its least size in pixels, and its frame level, one over view.text (Relevel).
+local AFTER_SCALE, AFTER_IN, AFTER_LEAST, AFTER_LEVEL = 0.4, 0.12, 16, 6
 -- The ring marker (design/1.5.0.md 2): the game's crossbar flyout arrow (Blizzard_Flyout FlyoutButtonTemplate, the
 -- action button template's Arrow) on a button that opens a ring, pointing up 4 over its top edge, under the Healer
 -- badge. Made on first use.
@@ -77,11 +87,36 @@ function SlotView.MarksRing(entry)
 	return not (ns.Rings and ns.Rings.IsOpen(id))
 end
 
--- The icon a binding's entry shows: a ring's live icon (Rings.LiveIcon, the last used slot with Use last), else its own.
+local function rotationOf(entry) return entry and entry.kind == "rotation" and tonumber(tostring(entry.id):match("^rotation:(%d+)$")) end
+function SlotView.IsRotation(entry) return not not rotationOf(entry) end
+
+-- The icon a binding's entry shows: a ring's live icon (Rings.LiveIcon, the last used slot with Use last), a rotation's
+-- next spell (Rotations.LiveIcon), else its own.
 function SlotView.EntryIcon(entry)
 	local id = entry and entry.kind == "ring" and tonumber(tostring(entry.id):match("^ring:(%d+)$"))
 	if id and ns.Rings then return ns.Rings.LiveIcon(id) end
+	local rotation = rotationOf(entry)
+	if rotation and ns.Rotations then return ns.Rotations.LiveIcon(rotation) or entry.icon or "Interface\\Icons\\INV_Misc_QuestionMark" end
 	return entry and entry.icon
+end
+
+-- The icon of the spell after a rotation's next one (Rotations.AfterIcon), nil for every other entry.
+function SlotView.EntryAfter(entry)
+	local rotation = rotationOf(entry)
+	return rotation and ns.Rotations and ns.Rotations.AfterIcon(rotation) or nil
+end
+
+-- For SetSpell: the spell a rotation's icon is now, and whether it can't be cast yet (Rotations.LiveSpell, LiveWaiting); the
+-- spell or item of the slot a ring shows, and which of the two it is (Rings.LiveSource); nil for every other entry.
+function SlotView.EntrySpell(entry)
+	local ring = entry and entry.kind == "ring" and tonumber(tostring(entry.id):match("^ring:(%d+)$"))
+	if ring and ns.Rings then
+		local kind, id = ns.Rings.LiveSource(ring)
+		return id, nil, kind
+	end
+	local rotation = rotationOf(entry)
+	if not (rotation and ns.Rotations) then return nil end
+	return ns.Rotations.LiveSpell(rotation), ns.Rotations.LiveWaiting(rotation)
 end
 
 -- Mask inset (template CircleMask/SquareMask), drop shadow distance (collapsed style), checked distance (set on the
@@ -120,6 +155,8 @@ local LOOK_EVENTS = {
 	PLAYER_ENTER_COMBAT = "flash", PLAYER_LEAVE_COMBAT = "flash", START_AUTOREPEAT_SPELL = "flash", STOP_AUTOREPEAT_SPELL = "flash",
 	SPELL_ACTIVATION_OVERLAY_GLOW_SHOW = "glow", SPELL_ACTIVATION_OVERLAY_GLOW_HIDE = "glow",
 }
+-- What a slot has an event of its own for: only views that show a spell without one.
+local SPELL_EVENTS = { SPELL_UPDATE_COOLDOWN = "cooldown", SPELL_UPDATE_USABLE = "usable", BAG_UPDATE_COOLDOWN = "cooldown" }
 local KINDS = { "cooldown", "state", "usable", "count", "flash", "glow", "range", "mark" }
 
 -- Every view; each enabled slot's last range event.
@@ -140,6 +177,51 @@ local function inset(region, body, d)
 	region:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -d, d)
 end
 
+-- The spell after a rotation's next one: a small copy of the slot in its own shape, centred AFTER_IN of the width under the
+-- middle of the body's top edge and moving with it. Drawn at the slot's own size and scaled, so mask and border keep their
+-- proportions; never under AFTER_LEAST pixels. The crossbar calls this every frame: only a change does anything.
+function SlotView.AfterBadge(view, icon)
+	local badge, width = view.afterBadge, icon and view:GetWidth() or 0
+	if width <= 0 then
+		if badge and badge.drawn then
+			badge.drawn = nil
+			badge:Hide()
+		end
+		return
+	end
+	if badge and badge.drawn == icon and badge.shape == view.shape and badge.width == width then return end
+
+	if not badge then
+		badge = CreateFrame("Frame", nil, view.text)
+		badge:EnableMouse(false)
+		badge:SetFrameLevel(view:GetFrameLevel() + AFTER_LEVEL)
+		badge.mask = badge:CreateMaskTexture()
+		badge.icon, badge.border = badge:CreateTexture(nil, "ARTWORK"), badge:CreateTexture(nil, "OVERLAY")
+		badge.icon:SetAllPoints(badge)
+		badge.icon:AddMaskTexture(badge.mask)
+		badge.border:SetAllPoints(badge)
+		view.afterBadge = badge
+	end
+	if badge.shape ~= view.shape or badge.width ~= width then
+		local shape = SHAPES[view.shape]
+		local _, height = GetPhysicalScreenSize()
+		height = math.max(height or 0, 768)
+		local scale = math.max(AFTER_SCALE, AFTER_LEAST / (width * view:GetEffectiveScale() * height / 768))
+		badge.shape, badge.width = view.shape, width
+		badge.mask:SetAtlas(shape.mask, false, nil, nil, CLAMP, CLAMP)
+		inset(badge.mask, badge, MASK_INSET)
+		badge.border:SetAtlas(shape.normal)
+		badge:SetSize(width, width)
+		badge:SetScale(scale)
+		badge:SetPoint("CENTER", view.body, "TOP", 0, -AFTER_IN * width / scale)
+	end
+	badge.drawn = icon
+	badge.icon:SetTexture(icon)
+	badge:Show()
+end
+
+local function secret(value) return issecretvalue and issecretvalue(value) or false end
+
 local function setDuration(cooldown, duration)
 	if duration then cooldown:SetCooldownFromDurationObject(duration, true) else cooldown:Clear() end
 end
@@ -159,10 +241,10 @@ end
 function LOOK.state(view, slot)
 	view.checked:SetShown((C_ActionBar.IsCurrentAction(slot) or C_ActionBar.IsAutoRepeatAction(slot)) and not C_ActionBar.IsAutoCastPetAction(slot))
 end
-function LOOK.usable(view, slot)
-	local usable, noMana = C_ActionBar.IsUsableAction(slot)
+local function tint(view, usable, noMana)
 	if usable then view.icon:SetVertexColor(1, 1, 1) elseif noMana then view.icon:SetVertexColor(0.5, 0.5, 1) else view.icon:SetVertexColor(0.4, 0.4, 0.4) end
 end
+function LOOK.usable(view, slot) tint(view, C_ActionBar.IsUsableAction(slot)) end
 -- The display count may be secret in combat; FontString:SetText takes it as is.
 function LOOK.count(view, slot) view.count:SetText(C_ActionBar.GetActionDisplayCount(slot)) end
 -- Attack and auto-repeat flash on and off every ATTACK_BUTTON_FLASH_TIME, like ActionButton's OnUpdate.
@@ -204,9 +286,53 @@ end
 -- UpdateSpellHighlightMark: the spellbook or talents point at this slot (GetOnBarHighlightMark, a secure read).
 function LOOK.mark(view, slot) spellHighlight(view, not not (GetOnBarHighlightMark and GetOnBarHighlightMark(slot))) end
 
--- No action: the fallback icon, no states.
+local function countdown(view) view.cooldown:SetHideCountdownNumbers(not (C_CVar and C_CVar.GetCVarBool or GetCVarBool)("countdownForCooldowns")) end
+
+-- A spell without an action slot (SetSpell): its cooldown, the global one too, and its tint. A secret answer is no tint.
+local SPELL_LOOK = {}
+-- How long a spell must stay usable before its grey goes: at the edge of a resource the answer flickers.
+local USABLE_AFTER = 0.1
+-- An item has no duration object of its own: one is made from its times, none from secret ones.
+local function itemDuration(view, item)
+	local start, duration, enabled = C_Item.GetItemCooldown(item)
+	if secret(start) or secret(duration) or secret(enabled) or not (start and enabled and duration and duration > 0) then return end
+	view.itemTimer = view.itemTimer or C_DurationUtil.CreateDuration()
+	view.itemTimer:SetTimeFromStart(start, duration)
+	return view.itemTimer
+end
+function SPELL_LOOK.cooldown(view, spell)
+	countdown(view)
+	if view.source == "item" then return setDuration(view.cooldown, itemDuration(view, spell)) end
+	local get = C_Spell and C_Spell.GetSpellCooldownDuration
+	setDuration(view.cooldown, get and get(spell))
+end
+function SPELL_LOOK.usable(view, spell)
+	-- A ring opens whatever its shown slot can do.
+	if view.source then return tint(view, true) end
+	if view.waiting then return tint(view, false) end
+	local usable, noMana = C_Spell.IsSpellUsable(spell)
+	if secret(usable) or secret(noMana) or usable == nil then usable = true end
+	if usable and view.greyed then
+		if view.back then return end
+		local back = {}
+		view.back = back
+		return C_Timer.After(USABLE_AFTER, function()
+			if view.back ~= back or view.looked then return end
+			view.greyed, view.back = nil, nil
+			tint(view, true)
+		end)
+	end
+	view.greyed, view.back = not usable, nil
+	tint(view, usable, noMana)
+end
+local function lookSpell(view, kind)
+	for name, look in pairs(SPELL_LOOK) do if kind == "all" or kind == name then look(view, view.spell) end end
+end
+
+-- No action: the fallback icon, no states but a spell's.
 local function clear(view)
 	view.looked, view.flashing, view.rangeState = nil, nil, nil
+	view.greyed, view.back = nil, nil
 	view.icon:SetTexture(view.fallback)
 	view.icon:SetVertexColor(1, 1, 1)
 	view.cooldown:Clear()
@@ -223,6 +349,7 @@ local function clear(view)
 		view.alert.ProcStartAnim:Stop()
 	end
 	view.castFill:Refresh()
+	if view.spell then lookSpell(view, "all") end
 end
 
 -- Range checks run only while a view shows a filled slot (native: RegisterFrame on show, UnregisterFrame on hide).
@@ -256,7 +383,7 @@ local function draw(view)
 
 	view.looked = true
 	view.icon:SetTexture(C_ActionBar.GetActionTexture(slot) or view.fallback)
-	view.cooldown:SetHideCountdownNumbers(not (C_CVar and C_CVar.GetCVarBool or GetCVarBool)("countdownForCooldowns"))
+	countdown(view)
 	view.equipped:SetShown(C_ActionBar.IsEquippedAction(slot))
 	for _, kind in ipairs(KINDS) do LOOK[kind](view, slot) end
 	view.castFill:Refresh()
@@ -343,8 +470,6 @@ local CAST_STARTS = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START 
 local CAST_ENDS = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
 
 local fills, casting, castFailed = {}, false, false
-
-local function secret(value) return issecretvalue and issecretvalue(value) or false end
 
 local function current(spell)
 	local now = C_Spell and C_Spell.IsCurrentSpell and C_Spell.IsCurrentSpell(spell)
@@ -648,10 +773,30 @@ end
 function View:SetSlot(slot, fallbackIcon)
 	if self.drawn and self.slot == slot and self.fallback == fallbackIcon then return end
 
+	-- Another icon in place of one, without an action: the rest is drawn already. Without an icon a caller draws its own on
+	-- these regions, so to and from that all is styled again.
+	local iconOnly = self.drawn and self.slot == slot and not self.looked and self.fallback and fallbackIcon
 	self.drawn, self.slot, self.fallback = true, slot, fallbackIcon
+	if iconOnly then
+		self.generation = self.generation + 1
+		return self.icon:SetTexture(fallbackIcon)
+	end
 	restyle(self)
 	self:SetPressed(self.pressed, self.byMouse)
 	draw(self)
+end
+
+function View:SetSpell(spell, waiting, source)
+	waiting = spell and waiting or false
+	local same = self.spell == spell and self.source == source
+	if same and (self.waiting or false) == waiting then return end
+
+	local kind = same and "usable" or "all"
+	self.spell, self.waiting, self.source, self.greyed, self.back = spell, waiting, source, nil, nil
+	if self.looked then return end
+	if spell then return lookSpell(self, kind) end
+	self.cooldown:Clear()
+	self.icon:SetVertexColor(1, 1, 1)
 end
 
 -- The native press (MainActionBarFrame.lua:690-727 PressActionButton, ActionBarButton.lua:421-433 ApplyPressedStyle,
@@ -691,6 +836,7 @@ function View:Relevel()
 	self.art:SetFrameLevel(base + 3)
 	self.alert:SetFrameLevel(base + 4)
 	self.text:SetFrameLevel(base + 5)
+	if self.afterBadge then self.afterBadge:SetFrameLevel(base + AFTER_LEVEL) end
 end
 
 local function layer(view, drawLayer, subLevel, masked, frame)
@@ -783,11 +929,17 @@ function SlotView.New(parent)
 end
 
 -- An event refreshes that kind on every shown view at once, as the native slot's OnEvent does (hidden views look
--- again when shown). Range events only reach views showing that slot.
-local function refresh(kind, slot)
+-- again when shown). Range events only reach views showing that slot, a spell's own events only views without an action.
+local function refresh(kind, slot, spellOnly)
 	for _, view in ipairs(views) do
-		if view.slot and view:IsVisible() and (not slot or view.rangeSlot == slot) then
-			if kind == "all" then draw(view) elseif view.looked then LOOK[kind](view, view.slot) end
+		if (view.slot or view.spell) and view:IsVisible() and (not slot or view.rangeSlot == slot) then
+			if view.spell and not view.looked and kind ~= "all" then
+				lookSpell(view, kind)
+			elseif kind == "all" then
+				draw(view)
+			elseif view.looked and not spellOnly then
+				LOOK[kind](view, view.slot)
+			end
 		end
 	end
 end
@@ -831,10 +983,13 @@ events:SetScript("OnEvent", function(_, event, arg1, inRange, checksRange)
 	if event == "COMPANION_UPDATE" and arg1 ~= "MOUNT" then return end
 
 	local kind = LOOK_EVENTS[event]
-	if kind then guarded(refresh, kind) end
+	if kind then return guarded(refresh, kind) end
+	if SPELL_EVENTS[event] then guarded(refresh, SPELL_EVENTS[event], nil, true) end
 end)
 pcall(events.RegisterEvent, events, "ACTION_RANGE_CHECK_UPDATE")
-for event in pairs(LOOK_EVENTS) do pcall(events.RegisterEvent, events, event) end
+for _, list in ipairs({ LOOK_EVENTS, SPELL_EVENTS }) do
+	for event in pairs(list) do pcall(events.RegisterEvent, events, event) end
+end
 -- The spellbook and talents refresh the on-bar marks through the first, the crossbar clears them through the second
 -- (PageUnit ClearSpellMappingHighlights); post-hooks read them, writing nothing back.
 local function marksChanged() if not failed then guarded(refresh, "mark") end end

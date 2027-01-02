@@ -1,8 +1,8 @@
 -- Forever Controller Tweaks "Tweaks" side tab, in the Keyboard tab's language: the hint in the header, four insets
 -- with section headers (Bags & vendors and Quests & NPCs; Rumble; Controller; Loot & gear and Group & social), one
 -- value per row: a checkbox (A toggles), a dropdown (A opens its list) or a slider (A grabs it, then left/right step
--- it; A or B let go). Not grabbed, left/right move between the columns from any row. Y opens More (Undo, Learn, the
--- minimap button...), or on a rumble row plays its test.
+-- it; A or B let go; Camera zoom's minus and plus work the same way). Not grabbed, left/right move between the columns
+-- from any row. Y opens More (Undo, Learn, the minimap button...), or on a rumble row plays its test.
 -- Everything goes through ns.Tweaks (Tweaks.lua): Get / Set, saved in ForeverControllerTweaksDB.tweaks. The Settings
 -- tab (Panel/SettingsTab.lua) uses the same insets and rows: its geometry is S.GEO.
 local _, ns = ...
@@ -15,7 +15,7 @@ UI.TweaksTab = S
 local T = {
 	TAB = "Tweaks", TITLE = "Controller Tweaks · Tweaks", HINT = "Small conveniences for every character. Most are off until you turn them on.",
 	TEST = "Test", BAGS = "Bags & vendors", NPCS = "Quests & NPCs", SOCIAL = "Group & social", CONTROLLER = "Controller", GEAR = "Loot & gear",
-	RUMBLE = "Rumble", CAMERA = "Camera", YARDS = "%d yd",
+	RUMBLE = "Rumble", CAMERA = "Camera", YARDS = "%d yd", NO_YARDS = "–",
 	CHOICES = {
 		lightBar = { default = "Game default", class = "Class colour", custom = "Custom", off = "Off" },
 		-- The stick presses by this pad's own glyph names (L3 / LS).
@@ -64,7 +64,7 @@ local T = {
 		passUnusable = { "Pass on unusable rolls", "Passes loot rolls on armor or weapons your class can never use. When unsure, you roll." },
 		upgradeArrows = { "Upgrade arrows", "A green arrow on gear you can wear with a higher item level than what you wear there." },
 		wearRewards = { "Wear quest rewards", "After a quest, an upgrade reward gets a card: hold the top face button to wear it." },
-		cameraZoom = { "Camera zoom", "Where the camera sits. Moving it zooms now; the camera goes back here when you log in." },
+		camera = { "Camera zoom", "Moves the camera now. Nothing is saved." },
 	},
 }
 S.T = T
@@ -79,7 +79,7 @@ for _, group in ipairs(ns.Tweaks.RUMBLE_GROUPS) do RUMBLE_ROWS[#RUMBLE_ROWS + 1]
 local COLUMNS = {
 	{ side = "right", sections = { { T.BAGS, { "sortBags", "sortKey", "sellJunk", "repair", "repairGuild", "buyStack" } }, { T.NPCS, { "skipGossip", "learnAll", "openMail" } } } },
 	{ side = "right", sections = { { T.RUMBLE, RUMBLE_ROWS } } },
-	{ side = "left", sections = { { T.CONTROLLER, { "battery", "batteryIcon", "rareAlert", "lightBar", "lightColor", "combatFlash" } }, { T.CAMERA, { "cameraZoom" } } } },
+	{ side = "left", sections = { { T.CONTROLLER, { "battery", "batteryIcon", "rareAlert", "lightBar", "lightColor", "combatFlash" } }, { T.CAMERA, { "camera" } } } },
 	{ side = "left", sections = { { T.GEAR, { "fastLoot", "passUnusable", "upgradeArrows", "wearRewards" } }, { T.SOCIAL, { "acceptInvites", "declineDuels", "acceptRes", "whisperAlert" } } } },
 }
 -- A sub-row: its label is indented. A row in IDLE greys while the row above doesn't use it.
@@ -108,13 +108,41 @@ for _, group in ipairs(ns.Tweaks.RUMBLE_GROUPS) do
 	T.CHOICES[key] = T.CHOICES.pattern
 end
 TEST.rumbleStrength = function() ns.Tweaks.PlayPattern("double", nil, "test strength") end
--- Camera zoom: the saved distance, else where the camera is now; up to the game's limit, read when the tab opens.
-CUSTOM.cameraZoom = {
-	range = function() return { 0, ns.Tweaks.CameraMax(), 1 } end,
-	get = function() return math.floor((ns.Tweaks.Get("cameraZoom") or ns.Tweaks.CameraNow() or 0) + 0.5) end,
-	set = function(v) ns.Tweaks.Set("cameraZoom", math.min(v, ns.Tweaks.CameraMax())) end,
-	text = function(v) return T.YARDS:format(v) end,
-}
+
+-- Camera zoom: minus (closer) and plus (farther) move the camera CAMERA_STEP yards, the distance now between them. The
+-- camera glides there, so the distance is read again once it has settled.
+local CAMERA_STEP, CAMERA_SETTLE = 2, 0.5
+
+local function drawCamera()
+	local now = ns.Tweaks.CameraNow()
+	rows.camera.control.value:SetText(now and T.YARDS:format(math.floor(now + 0.5)) or T.NO_YARDS)
+end
+
+local function stepCamera(dir)
+	ns.Tweaks.ZoomBy(dir * CAMERA_STEP)
+	drawCamera()
+	C_Timer.After(CAMERA_SETTLE, drawCamera)
+end
+
+local function cameraControl(row)
+	local control = CreateFrame("Frame", nil, row)
+	control:SetSize(SLIDER_W, 20)
+	control.buttons = {}
+	for dir, spec in pairs({ [-1] = { "LEFT", "Minus" }, [1] = { "RIGHT", "Plus" } }) do
+		local button = CreateFrame("Button", nil, control)
+		button:SetSize(20, 20)
+		button:SetPoint(spec[1])
+		button:SetNormalTexture("Interface\\Buttons\\UI-" .. spec[2] .. "Button-Up")
+		button:SetPushedTexture("Interface\\Buttons\\UI-" .. spec[2] .. "Button-Down")
+		button:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+		button:SetScript("OnClick", function() stepCamera(dir) end)
+		control.buttons[dir] = button
+	end
+	control.value = control:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	control.value:SetPoint("CENTER")
+	function control.SetEditing(_, on) control.value:SetFontObject(on and "GameFontHighlight" or "GameFontNormal") end
+	return control
+end
 
 local function get(key)
 	local custom = CUSTOM[key]
@@ -122,7 +150,7 @@ local function get(key)
 	return ns.Tweaks.Get(key)
 end
 local function optionsOf(key) return CUSTOM[key] and CUSTOM[key].options and CUSTOM[key].options() or ns.Tweaks.CHOICES[key] end
-local function rangeOf(key) return CUSTOM[key] and CUSTOM[key].range and CUSTOM[key].range() or ns.Tweaks.NUMBERS[key] end
+local function rangeOf(key) return ns.Tweaks.NUMBERS[key] end
 
 local function set(key, value)
 	if CUSTOM[key] then CUSTOM[key].set(value) else ns.Tweaks.Set(key, value) end
@@ -156,7 +184,6 @@ local function nudge(key, by)
 end
 
 local function percent(value) return string.format("%d%%", math.floor(value * 100 + 0.5)) end
-local function valueText(key, value) return CUSTOM[key] and CUSTOM[key].text and CUSTOM[key].text(value) or percent(value) end
 
 local function newRow(x, y, key)
 	local row = CreateFrame("Button", nil, window)
@@ -172,6 +199,8 @@ local function newRow(x, y, key)
 	local range = rangeOf(key)
 	if optionsOf(key) then
 		row.control = UI.Dropdown(row, CHOICE_W, { options = function() return choiceList(key) end, pick = function(index) pick(key, index) end })
+	elseif key == "camera" then
+		row.control = cameraControl(row)
 	elseif range then
 		row.control = UI.Slider(row, SLIDER_W, range[1], range[2], range[3], function(by) return nudge(key, by) end, function(value) set(key, value) end)
 	else
@@ -210,9 +239,14 @@ local function node(row, key, tip)
 		return UI.Node(window, row, function() row.control:Open() end, { cursorX = 0, choice = true, onKey = onKey, tip = tip, onFocus = focus })
 	end
 	if range then
-		row.control:Set(value, valueText(key, value))
+		row.control:Set(value, percent(value))
 		tip.lines[2] = L.STEPPER_TIP
 		return UI.Node(window, row, nil, { cursorX = 0, onDir = function(by) return change(nudge(key, by)) end, onKey = onKey, tip = tip, onFocus = focus })
+	end
+	if key == "camera" then
+		drawCamera()
+		tip.lines[2] = L.STEPPER_TIP
+		return UI.Node(window, row, nil, { cursorX = 0, onDir = stepCamera, tip = tip, onFocus = focus })
 	end
 	row.control:Set(value)
 	return UI.Node(window, row, function() toggle(key) end, { cursorX = 0, onFocus = focus, tip = tip })

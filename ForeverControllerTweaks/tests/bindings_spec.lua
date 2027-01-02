@@ -301,4 +301,53 @@ check(rowOf("P3") == nil and rowOf("P4"), "no raw source for P3: no P3 row, P4 s
 device.raw.P3, device.family = realP3, realFamily
 b:Refresh()
 
+-- The rotation mark on a cell that holds one, with the Rotations module off as here; gone with the rotation.
+do
+	local ROTATION = { id = "rotation:1", name = "Rotation: Test", icon = 5, kind = "rotation" }
+	local OTHERS = {
+		{ id = "face:jump", name = "Jump", icon = 7 }, { id = "ring:4", name = "Open ring: Totems", icon = 9, kind = "ring" },
+		{ id = "spell:101", name = "Spell1", icon = 1001, kind = "spell", healer = true }, false,
+	}
+	local function marked(cell) return cell.rotationMark ~= nil and cell.rotationMark.shown end
+	local function walk(where, set, cellOf)
+		check(cellOf().rotationMark == nil, where .. ": no mark made without a rotation")
+		for _, other in ipairs(OTHERS) do
+			set(ROTATION)
+			check(marked(cellOf()), where .. ": a rotation has the mark")
+			set(other or nil)
+			check(not marked(cellOf()), where .. ": gone with " .. (other and other.name or "nothing"))
+		end
+	end
+	UI.Bindings.Open()
+	b = UI.Current()
+	for _, code in ipairs({ "FB", "DU", "P1" }) do
+		walk(code, function(entry)
+			-- A D-pad button's spell, Healer mode or not, is its crossbar slot's: no routed entry.
+			if entry and not ns.Face.Routable(code, "T", entry) then entry = nil end
+			assert(ns.Face.SetCellEntry(code, "T", entry, rowOf(code).cells[1].page))
+			b:Refresh()
+		end, function() return rowOf(code).cells[1] end)
+	end
+	UI.CloseAll()
+
+	local folder = dir .. "/../ForeverControllerTweaks_Touch"
+	for line in io.lines(folder .. "/ForeverControllerTweaks_Touch.toc") do
+		if line:match("%.lua$") then assert(loadfile(folder .. "/" .. line))("ForeverControllerTweaks_Touch", {}) end
+	end
+	W.fire("ADDON_LOADED", "ForeverControllerTweaks_Touch")
+	W.advance(0.2)
+	UI.TouchTab.Open()
+	b = UI.Current()
+	walk("Touch tab", function(entry)
+		assert(ns.Touch.SetEntry("left", 1, entry))
+		b:Refresh()
+	end, function()
+		for _, n in ipairs(b.nodes) do
+			local row = n.region.row
+			if row and row.side == "left" and row.index == 1 then return row.cells[1] end
+		end
+	end)
+	UI.CloseAll()
+end
+
 io.stdout:write(("bindings_spec: %d checks passed\n"):format(checks))

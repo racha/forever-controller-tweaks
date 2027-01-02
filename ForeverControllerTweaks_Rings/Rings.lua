@@ -235,14 +235,18 @@ function Rings.SetHealerNames(on)
 	return true
 end
 
--- The ring's own icon, else its first filled slot's, else the question mark.
-function Rings.Icon(ring)
-	if ring.icon then return ring.icon end
+-- The first slot with an icon, its index; nil without one.
+local function firstIndex(ring)
 	for i = 1, ring.count do
 		local slot = ring.slots[i]
-		if slot and slot.icon then return slot.icon end
+		if slot and slot.icon then return i end
 	end
-	return QUESTION
+end
+
+-- The ring's own icon, else its first filled slot's, else the question mark.
+function Rings.Icon(ring)
+	local i = not ring.icon and firstIndex(ring)
+	return ring.icon or i and ring.slots[i].icon or QUESTION
 end
 
 -- This character's last pick per ring id, made on first write; nil before the character is known.
@@ -266,14 +270,29 @@ local function lastIndex(ring)
 end
 Rings.LastIndex = lastIndex
 
--- The icon a ring's buttons show: with middle "last" and a last pick, that slot's (what a middle release fires);
--- otherwise Rings.Icon.
+-- The slot whose icon a ring's buttons show: with middle "last" and a last pick, that one (what a middle release
+-- fires), otherwise the first with an icon; nil for the ring's own icon or an empty ring.
+local function shownIndex(ring)
+	local i = ring.middle == "last" and lastIndex(ring)
+	if i and ring.slots[i].icon then return i end
+	return not ring.icon and firstIndex(ring) or nil
+end
+
+-- The icon a ring's buttons show.
 function Rings.LiveIcon(id)
 	local ring = Rings.Get(id)
-	if not ring then return QUESTION end
-	local i = ring.middle == "last" and lastIndex(ring)
-	local slot = i and ring.slots[i]
-	return slot and slot.icon or Rings.Icon(ring)
+	local i = ring and shownIndex(ring)
+	return i and ring.slots[i].icon or ring and ring.icon or QUESTION
+end
+
+-- What that slot draws its cooldown from (Rings.Source), for SlotView; nil when the icon is no slot's. Kept as the ring
+-- is written: the crossbar asks every frame, and the catalog is a long list.
+local sources = {}
+function Rings.LiveSource(id)
+	local ring = Rings.Get(id)
+	local i = ring and shownIndex(ring)
+	local source = i and sources[id] and sources[id][i]
+	if source then return source[1], source[2] end
 end
 
 -- The catalog entries of the Rings category (Actions.lua): "Open ring: <name>".
@@ -479,6 +498,7 @@ function Rings.SetSlot(id, i, entry)
 	if entry and entry.disabled then return nil, entry.note end
 	local kind = entry and ns.Actions.KindOf(entry)
 	if kind == "ring" then return nil, "A ring can't open another ring." end
+	if kind == "rotation" then return nil, "A ring can't run a rotation." end
 	if kind == "bind" then return nil, ns.Actions.WHOLE_NOTE end
 
 	ring.slots[i] = entry and { id = entry.id, name = entry.name, icon = entry.icon, kind = kind } or nil
@@ -514,7 +534,7 @@ local function repairSlots(ring, path, fix)
 		return fix(path .. ".slots")
 	end
 	for i, slot in pairs(ring.slots) do
-		local good = type(i) == "number" and i % 1 == 0 and i >= 1 and i <= MAX_SLOTS and type(slot) == "table" and type(slot.id) == "string" and not ringOf(slot.id)
+		local good = type(i) == "number" and i % 1 == 0 and i >= 1 and i <= MAX_SLOTS and type(slot) == "table" and type(slot.id) == "string" and not ringOf(slot.id) and not slot.id:find("^rotation:")
 		if ns.Cells.Retired(slot) then
 			ring.slots[i] = nil
 		elseif not good then
@@ -709,7 +729,8 @@ end
 
 -- How a catalog entry fires on a secure button: type, attribute, value; nil when it can't (unknown to this
 -- character, a Lua key binding, a ring). Spell groups cast this character's highest rank; the player's macros,
--- equipment sets, pet spells, the random mount and game commands run their secure macro text.
+-- equipment sets, pet spells, the random mount and game commands run their secure macro text. A spell's value is its
+-- id, which the display reads too; write() turns it into what casts (Actions.CastName).
 function Rings.Attributes(entry)
 	if not entry or entry.disabled then return end
 	local Actions = ns.Actions
@@ -732,6 +753,14 @@ function Rings.Attributes(entry)
 	if kind == "ring" then return end
 	local text = Actions.TextFor(entry.id)
 	if text then return "macro", "macrotext", text end
+end
+
+-- The spell or item an entry draws its states from: ("spell", id) or ("item", id); nil for macro text (icon only).
+function Rings.Source(entry)
+	local actionType, _, value = Rings.Attributes(entry)
+	if actionType == "spell" then return "spell", value end
+	if actionType == "item" then return "item", tonumber(tostring(value):match("%d+")) end
+	if actionType == "toy" then return "item", value end
 end
 
 -- The catalog by id (a spell group's ranks included, the group itself first).
@@ -1204,9 +1233,14 @@ local function write(ring, index)
 	local last, stale = lastIndex(ring)
 	if stale then lastPicks()[ring.id] = nil end
 	frame:SetAttribute(prefix .. "l", last)
+	sources[ring.id] = {}
 	for i = 1, ring.count do
 		local slot = ring.slots[i]
-		local actionType, key, value = Rings.Attributes(slot and index[slot.id])
+		local entry = slot and index[slot.id]
+		local actionType, key, value = Rings.Attributes(entry)
+		sources[ring.id][i] = { Rings.Source(entry) }
+		-- A healer ring's spells all cast by id.
+		if actionType == "spell" and not ring.units then value = ns.Actions.CastName(value, entry.name) end
 		frame:SetAttribute(prefix .. "t" .. i, actionType)
 		frame:SetAttribute(prefix .. "k" .. i, actionType and key)
 		frame:SetAttribute(prefix .. "v" .. i, actionType and value)
@@ -1275,6 +1309,8 @@ local function applyNow()
 	-- A ring that is no more can't stay open.
 	local open = frame:GetAttribute("ps-ring")
 	if open and not (Rings.Get(open) or healers[open]) then frame:Execute(CLOSE) end
+	-- The touch buttons draw on events only, and may have drawn before the slots' sources were known.
+	ns.Fire("FCT_RING_MARKS")
 	ns.debug("rings: %d written, sticks left %d right %d", #Rings.List(), left, right)
 end
 

@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Forever Controller Tweaks: Rotations
+## Notes: Rotations: one button, each press casts the first spell of your list that is due. Needs Forever Controller Tweaks.
+## Author: HouseLegend
+## Version: @project-version@
+## Dependencies: ForeverControllerTweaks
+## Group: ForeverControllerTweaks
+## IconTexture: Interface\AddOns\ForeverControllerTweaks\Art\icon
+## Category: User Interface
+## X-License: MIT
+## X-Website: https://racha.github.io/forever-controller-tweaks/
+
+Lists.lua
+Rotations.lua
+RotationsTab.lua

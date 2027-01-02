@@ -184,10 +184,11 @@ local function settingsA()
 		chars = { ["Player-0-Ann"] = {
 			cells = { ["054c/0ce6"] = { FB = { R = { id = "spellgroup:Holy Light", name = "Holy Light (Highest Rank)", icon = "icon-holy", kind = "spellgroup", healer = true, healerLast = true, specs = { [2] = "last" } } }, DR = { T = { id = "ring:1", name = "Open ring: Ring 1", icon = "icon-judgement", kind = "ring" } } } },
 			touch = { enabled = true, show = "gamepad", sides = { left = { count = 6 } }, bars = { left = { [1] = { T = { id = "addon:CLICK X:LeftButton", name = "X: Y", icon = "icon-addon", kind = "game" } } } } },
+			rotations = { nextId = 2, list = { { id = 1, name = "Smite things", steps = { { id = 585, name = "Smite", when = "ready", also = { "combat", "!thp:20" } } } } } },
 			ringLast = { [1] = { 1, "spell:20271" } }, shadow = { [180] = { code = "FB", layer = "R", id = "x" } }, macros = { ["FCT:Bags"] = { id = "game:bags" } }, highest = { [5] = { name = "Holy Light", id = 1 } },
 		} },
 		macros = { ["FCT:Bags"] = { id = "game:bags", chars = {} } },
-		news = { seen = "1.4.0" }, debugLog = { "a line" }, onboarded = { ["054c/0ce6"] = true },
+		news = { seen = "1.4.0" }, debugLog = { "a line" }, rotLog = { "a line" }, onboarded = { ["054c/0ce6"] = true },
 	}
 end
 
@@ -294,8 +295,9 @@ do
 	local Sync, db = m.ns.Sync, m.ns.db
 	local s = Sync.Sections(db, {})
 	local text = Sync.Encode(s)
-	check("debug, the debug log and What's new don't sync", s.options.debug == nil and not text:find("a line") and not text:find("1%.4%.0"))
+	check("debug, the debug log, the rotation log and What's new don't sync", s.options.debug == nil and not text:find("a line") and not text:find("1%.4%.0"))
 	check("ringLast, shadow, registries and highest don't sync", not text:find("ringLast") and not text:find("shadow") and not text:find("macros") and not text:find("highest"))
+	check("rotations stay on their computer, conditions and all", not text:find("Smite") and not text:find("thp") and db.chars["Player-0-Ann"].rotations.list[1].steps[1].also[2] == "!thp:20")
 	check("learned words and blocked boxes don't sync", not text:find("dictionary") and not text:find("hello") and not text:find("suggest") and not text:find("blocked"))
 	check("Rings' saved stick CVar doesn't sync, the marker goes with the options", s["r:Player-0-Ann"].axisSaved == nil and db.ringAxisSaved == "1" and s.options.ringMarker == false and s.rings == nil)
 	check("quick messages sync", s.keyboard.phrases.anywhere[1] == "hi all")
@@ -1299,7 +1301,7 @@ do
 end
 
 ---------------------------------------------------------------------------------------------------------------------
--- Small fixes: a refused edit or create, a synced camera zoom
+-- Small fixes: a refused edit or create
 
 do
 	account = {}
@@ -1329,20 +1331,6 @@ do
 	CreateMacro = realCreate
 	local said = table.concat(W.lines, "\n")
 	check("a refused create says so, not \"free 0 account macros\"", said:find("didn't make a sync macro") and not said:find("free 0"), said)
-	W.timers, W.tickers = {}, {}
-
-	account = {}
-	local zooms = {}
-	local C = machine({ tweaks = { cameraZoom = 10 } })
-	C.ns.Tweaks = { Repair = function(saved) return { cameraZoom = saved.cameraZoom } end, RepairRumbleGroups = function(g) return g end, MigrateRumbleStrength = function(v) return v end, ZoomTo = function(yards) zooms[#zooms + 1] = yards end }
-	C.login()
-	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 20 } })
-	check("camera zoom: a sync before the login zoom leaves it to that one", #zooms == 0)
-	run(2)
-	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 30 } })
-	check("camera zoom: a synced zoom moves the camera at once", zooms[1] == 30 and #zooms == 1)
-	C.ns.Sync.PutAll({ tweaks = { cameraZoom = 30 } })
-	check("camera zoom: the same zoom doesn't move it again", #zooms == 1)
 	W.timers, W.tickers = {}, {}
 	account = {}
 end

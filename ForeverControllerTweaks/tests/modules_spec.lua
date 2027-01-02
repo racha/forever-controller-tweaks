@@ -2,10 +2,11 @@
 -- then each module's TOC files under its own addon name and private table (they read the core's namespace global).
 -- On the full panel stub (real TOC files, Glyphs aside), an Xbox Elite pad: lua tests/modules_spec.lua. Every set
 -- runs in its own Lua process; each checks no errors, and only the loaded modules' tabs, footer prompts, More entries,
--- one canvas Options page, picker categories and slash commands, plus a ring entry left on a button while Rings is off.
+-- one canvas Options page, picker categories and slash commands, plus a ring or rotation entry left on a button while its
+-- module is off.
 local here = (arg and arg[0] or ""):match("^(.*)[/\\]") or "."
 local dir = here .. "/.."
-local SETS = { "none", "Touch", "Keyboard", "Rings", "Touch,Keyboard,Rings" }
+local SETS = { "none", "Touch", "Keyboard", "Rings", "Rotations", "Touch,Keyboard,Rings", "Touch,Keyboard,Rings,Rotations" }
 
 if not arg[1] then
 	for _, set in ipairs(SETS) do
@@ -189,13 +190,13 @@ end
 check(errors() == "", "no errors while loading: " .. errors())
 
 -- Module APIs: only the loaded ones.
-check(not ns.Touch == not has.Touch and not ns.Keyboard == not has.Keyboard and not ns.Rings == not has.Rings, "module APIs follow the loaded set")
+check(not ns.Touch == not has.Touch and not ns.Keyboard == not has.Keyboard and not ns.Rings == not has.Rings and not ns.Rotations == not has.Rotations, "module APIs follow the loaded set")
 
 -- Side tabs: Bindings, then the loaded modules in the fixed order, whatever order they loaded in, then the core's
 -- Tweaks and Settings.
 local wanted = { "Bindings" }
-for _, module in ipairs({ "Touch", "Keyboard", "Rings" }) do
-	if has[module] then wanted[#wanted + 1] = ({ Touch = L.TOUCH_TAB, Keyboard = "Keyboard", Rings = "Rings" })[module] end
+for _, module in ipairs({ "Touch", "Keyboard", "Rings", "Rotations" }) do
+	if has[module] then wanted[#wanted + 1] = ({ Touch = L.TOUCH_TAB, Keyboard = "Keyboard", Rings = "Rings", Rotations = "Rotations" })[module] end
 end
 wanted[#wanted + 1] = "Tweaks"
 wanted[#wanted + 1] = "Settings"
@@ -795,6 +796,83 @@ local tip = cell.tip()
 check(contains(tip.lines, L.RINGS_OFF) == (not has.Rings), "the cell's tooltip says the Rings module is off only without it")
 check(not routed == not has.Rings, "the ring entry is routed only with Rings: " .. tostring(routed))
 check(router:GetAttribute("frameref-rings") == (has.Rings and ns.Rings.Frame() or nil), "the router knows the ring frame once Rings loaded after its setup")
+UI.CloseAll()
+
+-- A rotation entry the same way: left on a button from when Rotations was on, it is kept, greyed and not routed.
+local rotationId = "rotation:7"
+if has.Rotations then
+	rotationId = "rotation:" .. assert(ns.Rotations.New()).id
+	check(contains(categories(), "Rotations"), "a rotation: the picker has the Rotations category")
+else
+	check(not contains(categories(), "Rotations"), "no Rotations category without the module")
+end
+local function rotationCell(id)
+	assert(ns.Face.SetCellEntry("P1", "L", { id = id, name = "Rotation: Arms", icon = 5, kind = "rotation" }, 1))
+	W.advance(1)
+	-- The router stands down while a window is open.
+	local routed = router:GetAttribute("ps-rotation-left")
+	UI.Bindings.Open()
+	for _, n in ipairs(UI.Current().nodes) do
+		local region = n.region
+		if region.row and region.row.code == "P1" and region.layer == "L" then return n, routed end
+	end
+end
+local node, sent = rotationCell(rotationId)
+check(node.region.entry.id == rotationId and node.region.icon.desat == not has.Rotations, "the rotation entry is greyed only without the module")
+check(contains(node.tip().lines, L.ROTATIONS_OFF) == not has.Rotations, "its tooltip says the Rotations module is off only without it")
+check(not sent == not has.Rotations, "it is routed only with Rotations")
+check(router:GetAttribute("frameref-rotations") == (has.Rotations and ns.Rotations.Frame() or nil), "the router knows the rotation frame")
+check(ns.SlotView.EntryIcon(node.region.entry) == (has.Rotations and "Interface\\Icons\\INV_Misc_QuestionMark" or 5), "its icon: the live one, without the module the saved one")
+UI.CloseAll()
+if has.Rotations and has.Rings then
+	-- Every row the picker shows, over all its categories.
+	local function offered(opts)
+		UI.Bindings.Open()
+		opts.window, opts.cell = UI.Current(), UI.Current().nodes[1].region
+		UI.ActionPicker.Open(opts)
+		local out = {}
+		for _ = 1, #categories() do
+			for _, name in ipairs(pickerRows()) do out[#out + 1] = name end
+			UI.ActionPicker.Category(1)
+		end
+		UI.CloseAll()
+		return table.concat(out, "|")
+	end
+	check(offered({ code = "P1", layer = "L" }):find("Rotation: Rotation", 1, true), "the picker offers the rotation for a button")
+	local forRing = offered({ ring = { id = ns.Rings.List()[1].id, index = 1 } })
+	check(#forRing > 20 and not forRing:find("Rotation: ", 1, true) and not forRing:find("Open ring: ", 1, true), "but not for a ring slot, as with rings: " .. forRing)
+end
+if has.Rotations then
+	-- Exported with a rotation on a button, imported by a character without it, through the real text.
+	C_EncodingUtil = {
+		CompressString = function(s) return s end, DecompressString = function(s) return s end,
+		EncodeBase64 = function(s) return (s:gsub(".", function(c) return ("%02X"):format(c:byte()) end)) end,
+		DecodeBase64 = function(s) return (s:gsub("..", function(h) return string.char(tonumber(h, 16)) end)) end,
+	}
+	local text = assert(ns.Sync.Export())
+	local id = tonumber(rotationId:match("%d+"))
+	assert(ns.Rotations.Delete(id))
+	check(ns.Face.CellEntry("P1", "L") == nil, "import: neither the rotation nor its binding here")
+	ns.Sync.Import(assert(ns.Sync.ReadExport(text)), { "bindings", "layout", "rings", "touch" })
+	W.advance(2)
+	UI.Bindings.Open()
+	for _, n in ipairs(UI.Current().nodes) do
+		local region = n.region
+		if region.row and region.row.code == "P1" and region.layer == "L" then node = n end
+	end
+	check(node.region.entry and node.region.entry.id == rotationId and not ns.Rotations.Get(id), "import: the binding is kept, without the rotation")
+	check(node.region.icon.desat and contains(node.tip().lines, L.ROTATION_GONE) and ns.SlotView.EntryIcon(node.region.entry) ~= nil, "import: greyed, with an icon and the reason")
+	UI.CloseAll()
+	W.advance(1)
+	check(not router:GetAttribute("ps-rotation-left") and errors() == "", "import: not routed, no error: " .. errors())
+
+	node, sent = rotationCell("rotation:99")
+	check(node.region.icon.desat and contains(node.tip().lines, L.ROTATION_GONE) and not sent, "a rotation this character doesn't have: greyed, does nothing")
+	UI.CloseAll()
+end
+local kept = ns.Face.CellEntry("P1", "L")
+check(kept and kept.id:find("^rotation:"), "and it is kept")
+assert(ns.Face.SetCellEntry("P1", "L", nil, 1))
 
 -- The Healer mode window: More's one Healer mode row opens it over the tab; its switch and middle write the button,
 -- the middle greys while Healer mode is off, and B goes back to the Bindings tab on the same cell.

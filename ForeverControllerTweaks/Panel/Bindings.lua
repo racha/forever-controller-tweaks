@@ -301,6 +301,7 @@ local function fillCell(cell, faceAction)
 	cell.native = not cell.entry and nativeStick(cell.code) or nil
 	ns.SlotView.HealerBadge(cell, not not (cell.entry and cell.entry.healer))
 	ns.SlotView.RingMarker(cell, ns.SlotView.MarksRing(cell.entry))
+	ns.SlotView.RotationMark(cell, ns.SlotView.IsRotation(cell.entry))
 	cell.icon:SetDesaturated(UI.EntryOff(cell.entry) ~= nil)
 	cell.icon:ClearAllPoints()
 	cell.icon:SetTexCoord(0, 1, 0, 1)
